@@ -79,7 +79,8 @@ struct TranscriptTabView: View {
                 Text(notice).font(House.TypeToken.caption).foregroundStyle(House.ColorToken.warning)
             }
             LiveTranscriptList(turns: session.transcriptTurns, revision: session.transcriptDisplayRevision,
-                               isActive: isActive, sessionID: session.currentSessionId, onFollowingChanged: { following = $0 })
+                               isActive: isActive, sessionID: session.currentSessionId,
+                               following: following, onFollowingChanged: { following = $0 })
                 .equatable()
                 .overlay {
                     if session.transcriptRows.isEmpty {

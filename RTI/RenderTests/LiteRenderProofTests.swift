@@ -3,9 +3,9 @@ import RTICore
 import SwiftUI
 import XCTest
 
-/// RTI Lite (2026-11-14): the ready page before a call, the live research
-/// page at three widths, and an answer risen above the ask bar. Light and
-/// dark. Invented fixture. PNG prefix `lite-`.
+/// RTI Lite: the ready page before a call, the live research page at three
+/// widths, and the docked side-by-side Chat panel. Light and dark. Invented
+/// fixture. PNG prefix `lite-`.
 @MainActor
 final class LiteRenderProofTests: RenderProofTestCase {
     private var guideSessionID: String?
@@ -68,7 +68,7 @@ final class LiteRenderProofTests: RenderProofTestCase {
         }
     }
 
-    func testAnswerRisesAboveTheAskBar() throws {
+    func testSideBySideChatPanel() throws {
         try seedResearchCall()
         LLMController.shared.seedForRenderProof(entries: [
             ChatEntry(role: "user", text: "What are the themes so far?", action: "Ask", contextUsed: true, screenContextUsed: false),

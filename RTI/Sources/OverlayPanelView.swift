@@ -20,15 +20,15 @@ struct OverlayPanelView: View {
     var callTypes: CallTypeStore = .shared
     var isActive = true
 
-    /// `liteAnswerStartsOpen` is a render-proof seam: the answer card drawn
-    /// open without sending a question.
+    /// `liteAnswerStartsOpen` is a render-proof seam: opens the Lite side panel
+    /// on the Chat tab without sending a question.
     init(statusOverride: OverlayShellStatus? = nil, callTypes: CallTypeStore = .shared, isActive: Bool = true,
          liteAnswerStartsOpen: Bool = false)
     {
         self.statusOverride = statusOverride
         self.callTypes = callTypes
         self.isActive = isActive
-        _liteAnswerOpen = State(initialValue: liteAnswerStartsOpen)
+        _liteSideTab = State(initialValue: liteAnswerStartsOpen ? .chat : .help)
     }
 
     @AppStorage(OverlayAppearanceDefaults.appearanceModeKey) private var appearanceMode: String = OverlayAppearanceDefaults.defaultAppearanceMode
@@ -40,45 +40,17 @@ struct OverlayPanelView: View {
     @AppStorage(NotesSettings.enabledKey) private var notesEnabled = NotesSettings.defaultEnabled
     @AppStorage(AutoAssistSettings.enabledKey) private var autoAssistStored: Bool?
     /// RTI Lite (default): no view switching. Before a call the page is
-    /// Prepare; during one it is the transcript with the context rail; the
-    /// ask bar sits under both and its answer rises above it.
+    /// Prepare; during one it is the transcript side by side with the docked
+    /// Chat / Live help panel.
     @AppStorage(RTILiteSettings.enabledKey) private var liteEnabled = false
     @AppStorage(LiteLayout.railVisibleKey) private var liteRailVisible = true
-    @State private var liteAnswerOpen: Bool
-    /// Height of the page under the header, for the answer card's share.
-    @State private var livePageHeight: CGFloat = 0
-    /// Height of Lite's ask bar, which floats over the transcript column's
-    /// foot so the rail runs the full height beside it.
-    @State private var liteAskBarHeight: CGFloat = 0
+    @State private var liteSideTab: LiteSideTab
+    @State private var liteNarrowShowsChat = false
     @State private var liteGuideOpen = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var panelWidth: CGFloat = 0
 
-    /// The answer card's height on a page of this height.
-    static func liteAnswerHeight(page: CGFloat) -> CGFloat {
-        max(0, min(page * LiteLayout.answerHeightShare, page - House.Spacing.lg))
-    }
-
-    /// What covers the transcript column's foot in Lite: the ask bar, and
-    /// above it the open answer card with its gap.
-    private var liteAnswerInset: CGFloat {
-        guard liteEnabled else { return 0 }
-        guard liteAnswerOpen, !llm.entries.isEmpty, livePageHeight > 0 else { return liteAskBarHeight }
-        return liteAskBarHeight + Self.liteAnswerHeight(page: max(0, livePageHeight - liteAskBarHeight)) + House.Spacing.sm
-    }
-
-    /// The page's ground colour, also under Lite's floating ask bar.
+    /// The page's ground colour.
     private var pageGround: Color {
         embedded ? House.ColorToken.surfaceRaised : House.ColorToken.surface
-    }
-
-    /// In Lite the rail runs the page's full height, so the ask bar and the
-    /// answer keep to the transcript's column: this is the rail's width when
-    /// it shows, else 0.
-    private var liteRailInset: CGFloat {
-        guard liteEnabled, shownTab == .transcript,
-              LiveRailLayout.mode(width: panelWidth, applies: railApplies) == .rail else { return 0 }
-        return LiveRailLayout.width
     }
     /// The selected Live view, shared with the workspace sidebar.
     @Bindable private var liveTabs = LiveTabState.shared
@@ -120,52 +92,113 @@ struct OverlayPanelView: View {
 
     /// Live help sits beside the transcript when Auto runs on this call or a
     /// guide is active.
-    private var railApplies: Bool {
-        // Lite: the header's side-panel button can hide it (⌃⌘0).
-        if liteEnabled, !liteRailVisible { return false }
-        return AutoAssistSettings.liveHelpApplies(for: callTypes.active, stored: autoAssistStored,
-                                                  guideActive: GuideSessionController.shared.isActive)
+    private var helpApplies: Bool {
+        AutoAssistSettings.liveHelpApplies(for: callTypes.active, stored: autoAssistStored,
+                                           guideActive: GuideSessionController.shared.isActive)
     }
 
-    /// The transcript with live help beside it (a rail) or over it (a strip
-    /// in a narrow window). The transcript keeps its place in the tree, so
-    /// its scroll and reading state survive. The rail is mounted only while
-    /// the Live page shows the Transcript tab, so it does no work hidden; a
-    /// blank of the same width holds the transcript's width meanwhile.
+    private var railApplies: Bool {
+        if liteEnabled, !liteRailVisible { return false }
+        return helpApplies
+    }
+
+    /// The transcript with its companion panel beside it (a rail in full mode;
+    /// a docked Chat / Live help split in Lite) or over it in a narrow window.
     private var transcriptPage: some View {
         GeometryReader { geometry in
-            let mode = LiveRailLayout.mode(width: geometry.size.width, applies: railApplies)
             let showsHelp = isActive && shownTab == .transcript
-            VStack(alignment: .leading, spacing: 0) {
-                if mode == .strip, showsHelp {
-                    LiveRailStripHost(callType: callTypes.active, autoOn: autoOn) { railSheetOpen = true }
-                        .padding(.horizontal, House.Spacing.lg)
-                        .padding(.top, House.Spacing.xs)
-                }
-                HStack(alignment: .top, spacing: 0) {
-                    TranscriptTabView(isActive: isActive && shownTab == .transcript)
-                        .tabContentPadding()
-                    if mode == .rail {
-                        Group {
-                            if showsHelp {
-                                LiveAssistRailHost(callType: callTypes.active, autoOn: autoOn)
-                            } else {
-                                Color.clear
-                            }
+            if liteEnabled {
+                let isNarrow = geometry.size.width < LiveRailLayout.stripBelow
+                VStack(alignment: .leading, spacing: 0) {
+                    if isNarrow, showsHelp {
+                        liteNarrowBar
+                    }
+                    HStack(alignment: .top, spacing: 0) {
+                        if !isNarrow || !liteNarrowShowsChat {
+                            TranscriptTabView(isActive: showsHelp && (!isNarrow || !liteNarrowShowsChat))
+                                .tabContentPadding()
                         }
-                        .frame(width: LiveRailLayout.width)
-                        .overlay(alignment: .leading) {
-                            Rectangle().fill(House.ColorToken.divider).frame(width: House.hairline)
+                        if isNarrow, liteNarrowShowsChat {
+                            LiteSidePanel(selectedTab: .constant(.chat), helpApplies: false,
+                                          callType: callTypes.active, autoOn: autoOn, isActive: showsHelp)
+                        } else if !isNarrow, liteRailVisible {
+                            Group {
+                                if showsHelp {
+                                    LiteSidePanel(selectedTab: $liteSideTab, helpApplies: helpApplies,
+                                                  callType: callTypes.active, autoOn: autoOn, isActive: showsHelp)
+                                } else {
+                                    Color.clear
+                                }
+                            }
+                            .frame(width: LiteLayout.sidePanelWidth)
+                            .overlay(alignment: .leading) {
+                                Rectangle().fill(House.ColorToken.divider).frame(width: House.hairline)
+                            }
                         }
                     }
                 }
-            }
-            // The sheet stands in for the strip: when the strip goes (a
-            // wider window shows the rail, or the page is left), so does it.
-            .onChange(of: mode == .strip && showsHelp) { _, strip in
-                if !strip { railSheetOpen = false }
+                .onChange(of: isNarrow && helpApplies && showsHelp) { _, strip in
+                    if !strip { railSheetOpen = false }
+                }
+            } else {
+                let mode = LiveRailLayout.mode(width: geometry.size.width, applies: railApplies)
+                VStack(alignment: .leading, spacing: 0) {
+                    if mode == .strip, showsHelp {
+                        LiveRailStripHost(callType: callTypes.active, autoOn: autoOn) { railSheetOpen = true }
+                            .padding(.horizontal, House.Spacing.lg)
+                            .padding(.top, House.Spacing.xs)
+                    }
+                    HStack(alignment: .top, spacing: 0) {
+                        TranscriptTabView(isActive: showsHelp)
+                            .tabContentPadding()
+                        if mode == .rail {
+                            Group {
+                                if showsHelp {
+                                    LiveAssistRailHost(callType: callTypes.active, autoOn: autoOn)
+                                } else {
+                                    Color.clear
+                                }
+                            }
+                            .frame(width: LiveRailLayout.width)
+                            .overlay(alignment: .leading) {
+                                Rectangle().fill(House.ColorToken.divider).frame(width: House.hairline)
+                            }
+                        }
+                    }
+                }
+                .onChange(of: mode == .strip && showsHelp) { _, strip in
+                    if !strip { railSheetOpen = false }
+                }
             }
         }
+    }
+
+    private var liteNarrowBar: some View {
+        HStack(spacing: House.Spacing.xs) {
+            liteNarrowTabButton("Transcript", selected: !liteNarrowShowsChat) { liteNarrowShowsChat = false }
+            liteNarrowTabButton("Chat", selected: liteNarrowShowsChat) { liteNarrowShowsChat = true }
+            Spacer(minLength: 0)
+            if helpApplies {
+                LiveRailStripHost(callType: callTypes.active, autoOn: autoOn) { railSheetOpen = true }
+            }
+        }
+        .padding(.horizontal, House.Spacing.lg)
+        .padding(.top, House.Spacing.xs)
+    }
+
+    private func liteNarrowTabButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(House.TypeToken.meta.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? House.ColorToken.textPrimary : House.ColorToken.textSecondary)
+                .padding(.horizontal, House.Spacing.sm)
+                .frame(height: House.Control.chip)
+                .background(
+                    RoundedRectangle(cornerRadius: House.Radius.sm, style: .continuous)
+                        .fill(selected ? House.ColorToken.selectionFill : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     private var status: OverlayShellStatus {
@@ -198,7 +231,6 @@ struct OverlayPanelView: View {
                         transcriptPage
                             .environment(\.isWorkspaceEmbedded, embedded)
                             .environment(\.rtiLite, liteEnabled)
-                            .environment(\.liteAnswerInset, liteAnswerInset)
                             .font(.system(size: CGFloat(uiFontSize), weight: .regular))
                             .foregroundStyle(Color.overlayInk)
                             .tint(Color.overlayInk)
@@ -221,40 +253,19 @@ struct OverlayPanelView: View {
                     }
                 }
                 if shownTab == .setup {
-                    SetupTabView().tabContentPadding()
+                    if liteEnabled {
+                        liteSetupPage
+                    } else {
+                        SetupTabView().tabContentPadding()
+                    }
                 } else if !liteEnabled, !Self.keepsViews, tab != .transcript {
                     keptView(tab)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { livePageHeight = $0 }
             // The tab content never scrolls up under the header or the
             // transparent title bar.
             .clipped()
-            .overlay(alignment: .bottom) {
-                if liteEnabled, liteAnswerOpen, !llm.entries.isEmpty {
-                    GeometryReader { geometry in
-                        LiteAnswerCard { closeLiteAnswer() }
-                            .frame(maxWidth: LiteLayout.answerWidth)
-                            .frame(height: Self.liteAnswerHeight(page: max(0, geometry.size.height - liteAskBarHeight)))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                            .padding(.horizontal, House.Spacing.lg)
-                            .padding(.bottom, House.Spacing.sm + liteAskBarHeight)
-                            .padding(.trailing, liteRailInset)
-                    }
-                    // Reduce Motion: fade only (DESIGN.md).
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            // The ask bar floats over the transcript column's foot; the rail
-            // beside it runs to the window's bottom edge (2026-11-15: a rail
-            // cut short above empty grey read as a false end).
-            .overlay(alignment: .bottomLeading) {
-                if liteEnabled {
-                    liteAskBar
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { liteAskBarHeight = $0 }
-                }
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(pageGround)
@@ -267,11 +278,6 @@ struct OverlayPanelView: View {
         .tint(Color.overlayInk)
         .preferredColorScheme(preferredColorScheme)
         .overlay(themeRefreshToken)
-        // The shared Live view may already be selected when this view
-        // appears (a recording that landed on Transcript), so the first view
-        // counts as visited too; otherwise leaving it removed it instead of
-        // hiding it, and its reading position was lost.
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { panelWidth = $0 }
         // The strip's sheet lives here, in the outer graph: the transcript
         // page has its own hosting view, so a sheet there never saw the
         // flag flip (2026-11-15 SwiftUI review). Finish closes it.
@@ -303,47 +309,38 @@ struct OverlayPanelView: View {
                 .background(House.ColorToken.surface)
             }
         }
-        // A sent question opens the answer above the ask bar.
+        // A sent question switches the Lite side panel to Chat and ensures it
+        // is open so the answer appears side by side with the transcript.
         .onChange(of: llm.entries.count) { old, new in
             guard liteEnabled, new > old else { return }
-            withAnimation(LiteLayout.rise) { liteAnswerOpen = true }
+            liteSideTab = .chat
+            liteRailVisible = true
+            liteNarrowShowsChat = true
         }
     }
 
-    private func closeLiteAnswer() {
-        withAnimation(LiteLayout.rise) { liteAnswerOpen = false }
-    }
-
-    /// Lite's ask bar: the house composer, alone at the foot of the page.
-    /// An answer opens in the card above it; the chevron in the bar's corner
-    /// brings the last answer back.
-    private var liteAskBar: some View {
-        HStack(alignment: .bottom, spacing: House.Spacing.xs) {
-                // Room for the composer's palette and add-context panes.
-                AssistantInputView(availableHeight: LiteLayout.askBarRoom)
-                if !llm.entries.isEmpty, !liteAnswerOpen {
-                    QuickAIGlyphButton(symbol: "chevron.up", font: HouseChatType.glyphSmall,
-                                       color: House.ColorToken.textSecondary,
-                                       label: "Show the last answer", help: "Show the last answer") {
-                        withAnimation(LiteLayout.rise) { liteAnswerOpen = true }
-                    }
-                    .padding(.bottom, House.Spacing.xs)
-                    .accessibilityIdentifier("rti-lite-answer-open")
-                }
-        }
-        .padding(.horizontal, House.Spacing.xs)
-        .padding(.bottom, House.Spacing.xs)
-        // The transcript scrolls under the bar: an opaque ground with a
-        // short fade above it, so lines soften out instead of cutting.
-        .background(alignment: .bottom) {
+    /// Lite's pre-call page: Prepare on the left, and a docked Chat panel when
+    /// a conversation is active (or a quiet ask bar under Prepare otherwise).
+    private var liteSetupPage: some View {
+        HStack(spacing: 0) {
             VStack(spacing: 0) {
-                LinearGradient(colors: [pageGround.opacity(0), pageGround], startPoint: .top, endPoint: .bottom)
-                    .frame(height: House.Spacing.sm)
-                pageGround
+                SetupTabView().tabContentPadding()
+                if llm.entries.isEmpty {
+                    AssistantInputView(availableHeight: LiteLayout.askBarRoom)
+                        .disabled(!isActive)
+                        .padding(.horizontal, House.Spacing.xs)
+                        .padding(.bottom, House.Spacing.xs)
+                }
             }
-            .padding(.top, -House.Spacing.sm)
+            if !llm.entries.isEmpty {
+                LiteSidePanel(selectedTab: .constant(.chat), helpApplies: false,
+                              callType: callTypes.active, autoOn: autoOn, isActive: isActive)
+                    .frame(width: LiteLayout.sidePanelWidth)
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(House.ColorToken.divider).frame(width: House.hairline)
+                    }
+            }
         }
-        .padding(.trailing, liteRailInset)
     }
 
     private func markVisited(_ selection: OverlayTab) {

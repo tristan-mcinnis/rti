@@ -2,70 +2,99 @@ import HouseDesign
 import RTICore
 import SwiftUI
 
-/// RTI Lite's answer: the chat thread in a raised card that rises above the
-/// ask bar when a question is sent and closes back into it. The transcript
-/// stays in view behind it, so an answer never costs you your place in the
-/// call (2026-11-14). The thread itself is the house `ResponseView`.
-struct LiteAnswerCard: View {
-    let close: () -> Void
+/// RTI Lite's docked right-hand panel: full-height Chat and (when Auto or a
+/// guide applies) Live help side by side with the transcript. Nothing floats
+/// over the transcript or shifts its scroll margins.
+struct LiteSidePanel: View {
+    @Binding var selectedTab: LiteSideTab
+    let helpApplies: Bool
+    let callType: CallType
+    let autoOn: Bool
+    var isActive: Bool = true
+
     private let llm = LLMController.shared
-    @Environment(\.colorScheme) private var scheme
+
+    private var effectiveTab: LiteSideTab {
+        helpApplies ? selectedTab : .chat
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: House.Spacing.xs) {
-                Image(systemName: "sparkles")
-                    .font(House.TypeToken.meta)
-                    .foregroundStyle(House.ColorToken.accent)
-                    .accessibilityHidden(true)
-                Text(llm.streaming ? "Answering…" : "Answer")
-                    .font(House.TypeToken.label)
-                    .foregroundStyle(House.ColorToken.accent)
-                Spacer(minLength: 0)
-                QuickAIGlyphButton(symbol: "chevron.down", font: HouseChatType.glyphSmall,
-                                   color: House.ColorToken.textSecondary,
-                                   label: "Close the answer", help: "Close the answer; the ask bar keeps the chat") {
-                    close()
-                }
-                .accessibilityIdentifier("rti-lite-answer-close")
-            }
-            .padding(.horizontal, House.Spacing.lg)
-            .frame(height: House.Control.row)
-            // A tinted header band marks the card as the answer, apart from
-            // the white transcript behind it (2026-11-15: the card read as
-            // white on white).
-            .background(House.ColorToken.accentSoft)
+            header
             HouseDivider()
-            // One thread with one identity: switching between a hugging and a
-            // scrolling copy mid-stream reset its scroll and following state
-            // (2026-11-15 SwiftUI review). The card takes its full share.
-            thread.frame(maxHeight: .infinity, alignment: .topLeading)
+            if effectiveTab == .help {
+                LiveAssistRailHost(callType: callType, autoOn: autoOn)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                chatPane
+            }
         }
-        .background(House.ColorToken.surfaceRaised,
-                    in: RoundedRectangle(cornerRadius: House.Radius.lg, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: House.Radius.lg, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: House.Radius.lg, style: .continuous)
-                .strokeBorder(House.ColorToken.strokeStrong, lineWidth: House.hairline)
-        }
-        .overlay(alignment: .top) {
-            House.ColorToken.highlightTop
-                .frame(height: House.hairline)
-                .padding(.horizontal, House.Spacing.xs)
-        }
-        // A raised card inside the window: `Radius.lg` and the `card`
-        // shadow (DESIGN.md), not the floating-panel treatment.
-        .shadow(color: .black.opacity(House.Shadow.card.opacity(dark: scheme == .dark)),
-                radius: House.Shadow.card.blur / 2, y: House.Shadow.card.y)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(House.ColorToken.surface)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Answer")
-        .accessibilityIdentifier("rti-lite-answer")
+        .accessibilityLabel(effectiveTab.rawValue)
+        .accessibilityIdentifier("rti-lite-side-panel")
     }
 
-    private var thread: some View {
-        ResponseView(entries: llm.entries, streaming: llm.streaming,
-                     error: llm.lastError, errorIsAuth: llm.lastErrorIsAuth)
-            .padding(.horizontal, House.Spacing.lg)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+    private var header: some View {
+        HStack(spacing: House.Spacing.xs) {
+            if helpApplies {
+                HStack(spacing: House.Spacing.xxs) {
+                    tabButton(.help)
+                    tabButton(.chat)
+                }
+            } else {
+                Text("Chat")
+                    .font(House.TypeToken.label)
+                    .foregroundStyle(House.ColorToken.textPrimary)
+            }
+            Spacer(minLength: 0)
+            if effectiveTab == .chat, llm.streaming {
+                Text("Answering…")
+                    .font(House.TypeToken.meta)
+                    .foregroundStyle(House.ColorToken.accent)
+            }
+        }
+        .padding(.horizontal, House.Spacing.md)
+        .frame(height: House.Control.row)
+    }
+
+    private func tabButton(_ tab: LiteSideTab) -> some View {
+        let selected = effectiveTab == tab
+        return Button {
+            selectedTab = tab
+        } label: {
+            Text(tab.rawValue)
+                .font(House.TypeToken.meta.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? House.ColorToken.textPrimary : House.ColorToken.textSecondary)
+                .padding(.horizontal, House.Spacing.sm)
+                .frame(height: House.Control.chip)
+                .background(
+                    RoundedRectangle(cornerRadius: House.Radius.sm, style: .continuous)
+                        .fill(selected ? House.ColorToken.selectionFill : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(tab == .chat ? "rti-lite-tab-chat" : "rti-lite-tab-help")
+    }
+
+    private var chatPane: some View {
+        VStack(spacing: 0) {
+            ResponseView(
+                entries: llm.entries,
+                streaming: llm.streaming,
+                error: llm.lastError,
+                errorIsAuth: llm.lastErrorIsAuth
+            )
+            .padding(.horizontal, House.Spacing.md)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            AssistantInputView(availableHeight: LiteLayout.askBarRoom)
+                .disabled(!isActive)
+                .padding(House.Spacing.xs)
+        }
+        .accessibilityIdentifier("rti-lite-chat")
     }
 }

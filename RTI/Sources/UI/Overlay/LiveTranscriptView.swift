@@ -17,17 +17,22 @@ struct LiveTranscriptList: View, Equatable {
     let revision: Int
     var isActive = true
     var sessionID: String?
+    var following: Bool = LiveTranscriptList.startsFollowing
     var onFollowingChanged: ((Bool) -> Void)?
 
     /// Render proofs start scrolled away from the latest line to show the
     /// "Jump to latest" control; the app always starts following.
     static var startsFollowing = true
 
-    @State private var following = LiveTranscriptList.startsFollowing
-    @State private var readingAnchor: LiveTranscriptPresentation.RunID?
-    @State private var reader = ReadingPosition()
-    /// The open Lite answer card's height: the newest line stays above it.
-    @Environment(\.liteAnswerInset) private var answerInset
+    @State private var scrollAnchor = TranscriptScrollAnchor()
+
+    private var followingBinding: Binding<Bool> {
+        Binding(get: { following }, set: { onFollowingChanged?($0) })
+    }
+
+    private func setFollowing(_ value: Bool) {
+        onFollowingChanged?(value)
+    }
 
     private struct FollowUpdate: Equatable {
         let revision: Int
@@ -42,92 +47,84 @@ struct LiveTranscriptList: View, Equatable {
     /// The owner advances the revision whenever it replaces the snapshot.
     /// Raw arrivals while hidden therefore skip even the historical ID diff.
     nonisolated static func == (lhs: LiveTranscriptList, rhs: LiveTranscriptList) -> Bool {
-        lhs.revision == rhs.revision && lhs.isActive == rhs.isActive && lhs.sessionID == rhs.sessionID
+        lhs.revision == rhs.revision
+            && lhs.isActive == rhs.isActive
+            && lhs.sessionID == rhs.sessionID
+            && lhs.following == rhs.following
     }
 
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: House.Spacing.sm) {
-                    ForEach(turns) { turn in
-                        TranscriptRunView(turn: turn)
-                            .equatable()
-                            .simultaneousGesture(TapGesture().onEnded {
-                                if !turn.isNote { ResearchCodebookController.shared.selectedOffset = turn.startMs }
-                            })
-                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minY } action: { top in
-                                if !following { reader.turnMoved(turn.id, top: top) }
-                            }
+            ZStack(alignment: .bottom) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: House.Spacing.sm) {
+                        ForEach(turns) { turn in
+                            TranscriptRunView(turn: turn)
+                                .equatable()
+                                .simultaneousGesture(TapGesture().onEnded {
+                                    if !turn.isNote { ResearchCodebookController.shared.selectedOffset = turn.startMs }
+                                })
+                        }
+                    }
+                    .padding(.top, House.Spacing.xxs)
+                    .padding(.bottom, House.Spacing.xs)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(TranscriptScrollTracking(following: followingBinding, isActive: isActive, anchor: scrollAnchor))
+                }
+                .scrollContentBackground(.hidden)
+                // Room for the fade above the first line, outside the scroll layout.
+                .contentMargins(.top, House.Spacing.lg - House.Spacing.xxs, for: .scrollContent)
+                // Lines leaving the top fade out instead of cutting at the edge.
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                            .frame(height: House.Spacing.sm)
+                        Color.black
                     }
                 }
-                .scrollTargetLayout()
-                .padding(.top, House.Spacing.xxs)
-                .padding(.bottom, House.Spacing.xs)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(TranscriptScrollTracking(following: $following, isActive: isActive, reader: reader))
-            }
-            .scrollContentBackground(.hidden)
-            // Room for the fade above the first line, outside the reading anchor's layout.
-            .contentMargins(.top, House.Spacing.lg - House.Spacing.xxs, for: .scrollContent)
-            // The live line sits above an open answer card, never under it.
-            .contentMargins(.bottom, answerInset, for: .scrollContent)
-            // Lines leaving the top fade out instead of cutting at the edge.
-            .mask {
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                        .frame(height: House.Spacing.sm)
-                    Color.black
+                .accessibilityIdentifier("rti-live-transcript")
+                .focusable()
+                .onKeyPress("s") {
+                    guard isActive, ResearchCodebookController.shared.location != nil, SessionCoordinator.shared.isRunning else { return .ignored }
+                    Task { await ResearchCodebookController.shared.star() }
+                    return .handled
                 }
-            }
-            .scrollPosition(id: $readingAnchor)
-            .onChange(of: following, initial: true) { _, value in onFollowingChanged?(value) }
-            .accessibilityIdentifier("rti-live-transcript")
-            .focusable()
-            .onKeyPress("s") {
-                guard isActive, ResearchCodebookController.shared.location != nil, SessionCoordinator.shared.isRunning else { return .ignored }
-                Task { await ResearchCodebookController.shared.star() }
-                return .handled
-            }
-            .onChange(of: ResearchCodebookController.shared.pendingJump, initial: true) { _, offset in
-                guard isActive, let offset, let turn = turns.last(where: { ($0.startMs ?? Int.max) <= offset }) else { return }
-                following = false
-                reader.release()
-                readingAnchor = turn.id
-                proxy.scrollTo(turn.id, anchor: .center)
-                ResearchCodebookController.shared.pendingJump = nil
-            }
-            .overlay(alignment: .bottom) {
-                if !following {
-                    JumpToLatestButton {
-                        following = true
-                        scrollToLatest(proxy)
-                    }
-                    .padding(.bottom, House.Spacing.sm + answerInset)
-                    .transition(.opacity)
-                }
-            }
-            // Activation, a new session and a new snapshot can arrive in one
-            // frame. Resolve their follow policy once before issuing a scroll.
-            // Opening or closing the answer moves the bottom; a follower
-            // keeps the newest line in view.
-            .onChange(of: answerInset) { _, _ in
-                if following, isActive { scrollToLatest(proxy) }
-            }
-            .onChange(of: followUpdate, initial: true) { previous, current in
-                if previous.sessionID != current.sessionID {
-                    following = true
-                    readingAnchor = nil
-                    reader.reset()
-                }
-                if !following { reader.hold(readingAnchor) }
-                if current.isActive, let offset = ResearchCodebookController.shared.pendingJump,
-                   let turn = turns.last(where: { ($0.startMs ?? Int.max) <= offset }) {
-                    following = false
-                    readingAnchor = turn.id
+                .onChange(of: ResearchCodebookController.shared.pendingJump, initial: true) { _, offset in
+                    guard isActive, let offset, let turn = turns.last(where: { ($0.startMs ?? Int.max) <= offset }) else { return }
+                    setFollowing(false)
+                    scrollAnchor.clear()
                     proxy.scrollTo(turn.id, anchor: .center)
                     ResearchCodebookController.shared.pendingJump = nil
-                } else if current.isActive, following { scrollToLatest(proxy) }
+                }
+                // Activation, a new session and a new snapshot can arrive in one
+                // frame. Resolve their follow policy once before issuing a scroll.
+                .onChange(of: followUpdate, initial: true) { previous, current in
+                    if previous.sessionID != current.sessionID {
+                        setFollowing(true)
+                        scrollAnchor.clear()
+                    }
+                    if current.isActive, let offset = ResearchCodebookController.shared.pendingJump,
+                       let turn = turns.last(where: { ($0.startMs ?? Int.max) <= offset }) {
+                        setFollowing(false)
+                        scrollAnchor.clear()
+                        proxy.scrollTo(turn.id, anchor: .center)
+                        ResearchCodebookController.shared.pendingJump = nil
+                    } else if current.isActive, following {
+                        scrollToLatest(proxy)
+                    } else if current.isActive, !following {
+                        scrollAnchor.restoreAfterLayout()
+                    }
+                }
+
+                if !following {
+                    JumpToLatestButton {
+                        setFollowing(true)
+                        scrollAnchor.clear()
+                        scrollToLatest(proxy)
+                    }
+                    .padding(.bottom, House.Spacing.sm)
+                }
             }
         }
     }
@@ -137,53 +134,47 @@ struct LiveTranscriptList: View, Equatable {
     }
 }
 
-/// Where the reader sits inside the top turn. `scrollPosition(id:)` brings
-/// that turn back after an update but drops the offset inside it; a long
-/// turn would pull the reader back to its first line. The last user scroll
-/// sets the offset, and once each later update has laid out, the view is
-/// shifted back to it. A plain reference, so scroll-rate geometry never
-/// invalidates the list.
+/// Holds a browsing reader's distance from the top of the AppKit scroll
+/// document in O(1) without SwiftUI scroll-position bindings or per-row
+/// geometry observers (which caused a 100% CPU layout feedback loop).
 @MainActor
-private final class ReadingPosition {
+private final class TranscriptScrollAnchor {
     weak var scrollView: NSScrollView?
-    private var tops: [LiveTranscriptPresentation.RunID: CGFloat] = [:]
-    private var held: (id: LiveTranscriptPresentation.RunID, top: CGFloat)?
+    private var topOffset: CGFloat?
+    private var isRestoring = false
 
-    func turnMoved(_ id: LiveTranscriptPresentation.RunID, top: CGFloat) {
-        tops[id] = top
+    func recordFromUserScroll() {
+        guard !isRestoring, let scrollView, let document = scrollView.documentView else { return }
+        let visible = scrollView.documentVisibleRect
+        guard visible.height > 0 else { return }
+        topOffset = document.isFlipped ? visible.minY : (document.bounds.maxY - visible.maxY)
     }
 
-    /// Called as an update arrives, before it lays out. Mid-layout tops are
-    /// transient, so the shift waits for the next run-loop pass. A run-loop
-    /// block, not the main queue: it also runs inside a nested run loop.
-    func hold(_ anchor: LiveTranscriptPresentation.RunID?) {
-        if held == nil, let anchor, let top = tops[anchor] { held = (anchor, top) }
-        guard held != nil else { return }
+    func clear() {
+        topOffset = nil
+    }
+
+    func restoreAfterLayout() {
+        guard topOffset != nil else { return }
         RunLoop.main.perform { [weak self] in
-            MainActor.assumeIsolated { self?.restore() }
+            MainActor.assumeIsolated { self?.restoreNow() }
         }
     }
 
-    /// The user scrolled: the next update holds the new position.
-    func release() { held = nil }
-
-    private func restore() {
-        guard let held, let top = tops[held.id], abs(top - held.top) > 0.5 else { return }
-        shift(by: top - held.top)
-    }
-
-    func reset() {
-        held = nil
-        tops = [:]
-    }
-
-    private func shift(by delta: CGFloat) {
-        guard let scrollView, let document = scrollView.documentView else { return }
+    func restoreNow() {
+        guard !isRestoring, let topOffset, let scrollView, let document = scrollView.documentView else { return }
         let clip = scrollView.contentView
-        var origin = clip.bounds.origin
-        origin.y += document.isFlipped ? delta : -delta
-        clip.scroll(to: origin)
+        let visibleHeight = clip.bounds.height
+        guard visibleHeight > 0 else { return }
+        let maxY = max(0, document.bounds.height - visibleHeight)
+        let targetY = document.isFlipped
+            ? min(max(0, topOffset), maxY)
+            : min(max(0, document.bounds.maxY - visibleHeight - topOffset), maxY)
+        guard abs(clip.bounds.origin.y - targetY) > 0.5 else { return }
+        isRestoring = true
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: targetY))
         scrollView.reflectScrolledClipView(clip)
+        isRestoring = false
     }
 }
 
@@ -191,14 +182,14 @@ private final class ReadingPosition {
 /// keeps user scroll intent distinct from content growth on macOS 14 too.
 extension View {
     func trackReaderFollowing(_ following: Binding<Bool>) -> some View {
-        background(TranscriptScrollTracking(following: following, isActive: true, reader: nil))
+        background(TranscriptScrollTracking(following: following, isActive: true, anchor: nil))
     }
 }
 
 private struct TranscriptScrollTracking: NSViewRepresentable {
     @Binding var following: Bool
     let isActive: Bool
-    let reader: ReadingPosition?
+    let anchor: TranscriptScrollAnchor?
 
     func makeNSView(context: Context) -> TranscriptScrollTrackingView {
         TranscriptScrollTrackingView()
@@ -206,7 +197,8 @@ private struct TranscriptScrollTracking: NSViewRepresentable {
 
     func updateNSView(_ view: TranscriptScrollTrackingView, context: Context) {
         view.isActive = isActive
-        view.reader = reader
+        view.isFollowing = following
+        view.anchor = anchor
         view.onFollowingChange = { value in
             if following != value { following = value }
         }
@@ -220,10 +212,11 @@ private struct TranscriptScrollTracking: NSViewRepresentable {
 
 private final class TranscriptScrollTrackingView: NSView {
     var isActive = true
-    var onFollowingChange: ((Bool) -> Void)?
-    var reader: ReadingPosition? {
-        didSet { reader?.scrollView = scrollView }
+    var isFollowing = true
+    var anchor: TranscriptScrollAnchor? {
+        didSet { anchor?.scrollView = scrollView }
     }
+    var onFollowingChange: ((Bool) -> Void)?
     private weak var scrollView: NSScrollView?
     private var userScrolling = false
 
@@ -232,16 +225,28 @@ private final class TranscriptScrollTrackingView: NSView {
         if superview == nil { disconnect() } else { connectIfNeeded() }
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { disconnect() } else { connectIfNeeded() }
+    }
+
     override func layout() {
         super.layout()
         connectIfNeeded()
     }
 
     func connectIfNeeded() {
-        guard let enclosing = enclosingScrollView, enclosing !== scrollView else { return }
+        guard let enclosing = enclosingScrollView else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.scrollView == nil, self.superview != nil else { return }
+                self.connectIfNeeded()
+            }
+            return
+        }
+        guard enclosing !== scrollView else { return }
         disconnect()
         scrollView = enclosing
-        reader?.scrollView = enclosing
+        anchor?.scrollView = enclosing
         enclosing.contentView.postsBoundsChangedNotifications = true
         let center = NotificationCenter.default
         // AppKit posts these on the main thread during native scrolling.
@@ -259,25 +264,36 @@ private final class TranscriptScrollTrackingView: NSView {
 
     @objc private func scrollStarted(_ notification: Notification) { userScrolling = true }
 
-    @objc private func scrollChanged(_ notification: Notification) { reportScroll(userDriven: true) }
+    @objc private func scrollChanged(_ notification: Notification) { reportScroll(userDriven: userScrolling) }
 
     @objc private func scrollEnded(_ notification: Notification) {
-        reportScroll(userDriven: true)
+        reportScroll(userDriven: userScrolling)
         userScrolling = false
     }
 
     @objc private func boundsChanged(_ notification: Notification) {
-        reportScroll(userDriven: userScrolling)
+        if userScrolling {
+            reportScroll(userDriven: true)
+        } else if isActive, !isFollowing {
+            // SwiftUI's ScrollView can reset the clip origin during a LazyVStack
+            // update; snap it back to the reader's top offset without mutating
+            // any SwiftUI state.
+            anchor?.restoreNow()
+        }
     }
 
     private func reportScroll(userDriven: Bool) {
         guard isActive, userDriven, let scrollView, let document = scrollView.documentView else { return }
         let visible = scrollView.documentVisibleRect
         guard visible.height > 0 else { return }
-        reader?.release()
         let atBottom = document.isFlipped
             ? visible.maxY >= document.bounds.maxY - House.Spacing.xl
             : visible.minY <= document.bounds.minY + House.Spacing.xl
+        if atBottom {
+            anchor?.clear()
+        } else {
+            anchor?.recordFromUserScroll()
+        }
         onFollowingChange?(atBottom)
     }
 }
@@ -435,8 +451,8 @@ private struct SpeakerNameControl: View {
     let color: Color
 
     private let names = SpeakerNameStore.shared
-    private let meeting = MeetingContextStore.shared
     @State private var editing = false
+    @State private var pickerOpen = false
     @State private var draft = ""
     @FocusState private var fieldFocused: Bool
 
@@ -455,44 +471,35 @@ private struct SpeakerNameControl: View {
                 .onExitCommand { editing = false }
                 .onAppear { fieldFocused = true }
         } else {
-            let choices = LiveTranscriptPresentation.nameChoices(
-                attendees: meeting.calendarMeeting?.attendees ?? [],
-                names: names.names,
-                for: speakerId
-            )
-            let guide = GuideSessionController.shared
-            let showGuideRole = guide.isActive && speakerId.hasPrefix("remote_")
-            if choices.isEmpty && !showGuideRole {
-                Button(action: startEditing) { nameText }
-                    .buttonStyle(.plain)
-                    .help("Click to name this speaker")
-            } else {
-                Menu {
-                    ForEach(choices, id: \.self) { name in
-                        Button(name) { names.rename(speakerId, to: name) }
-                    }
-                    if !choices.isEmpty { Divider() }
-                    if showGuideRole {
-                        GuideSpeakerMenu(
-                            roster: guide.roster,
-                            assignment: names.guideAssignments[speakerId] ?? GuideSpeakerAssignment(),
-                            select: { names.assign($0, to: speakerId) }
-                        )
-                        Divider()
-                    }
-                    Button("Type a name…", action: startEditing)
-                    if names.name(for: speakerId) != nil {
-                        Button("Clear name") { names.rename(speakerId, to: "") }
-                    }
-                } label: {
-                    nameText
-                }
-                .menuStyle(.button)
+            // A plain button per row avoids mounting an AppKit Menu/NSPopUpButton
+            // (and its AutoLayout constraints) for every turn in LazyVStack.
+            Button(action: handleTap) { nameText }
                 .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help(showGuideRole ? "Assign a guide seat, mark the moderator, or name this speaker" : "Name this speaker from the meeting's invitees")
-            }
+                .help("Click to name this speaker")
+                .popover(isPresented: $pickerOpen, arrowEdge: .bottom) {
+                    SpeakerNamePickerPopover(
+                        speakerId: speakerId,
+                        onTypeName: {
+                            pickerOpen = false
+                            startEditing()
+                        },
+                        onClose: { pickerOpen = false }
+                    )
+                }
+        }
+    }
+
+    private func handleTap() {
+        let choices = LiveTranscriptPresentation.nameChoices(
+            attendees: MeetingContextStore.shared.calendarMeeting?.attendees ?? [],
+            names: names.names,
+            for: speakerId
+        )
+        let showGuideRole = GuideSessionController.shared.isActive && speakerId.hasPrefix("remote_")
+        if choices.isEmpty && !showGuideRole {
+            startEditing()
+        } else {
+            pickerOpen = true
         }
     }
 
@@ -516,5 +523,66 @@ private struct SpeakerNameControl: View {
     private func startEditing() {
         draft = names.name(for: speakerId) ?? ""
         editing = true
+    }
+}
+
+private struct SpeakerNamePickerPopover: View {
+    let speakerId: String
+    let onTypeName: () -> Void
+    let onClose: () -> Void
+
+    private let names = SpeakerNameStore.shared
+    private let meeting = MeetingContextStore.shared
+    private let guide = GuideSessionController.shared
+
+    var body: some View {
+        let choices = LiveTranscriptPresentation.nameChoices(
+            attendees: meeting.calendarMeeting?.attendees ?? [],
+            names: names.names,
+            for: speakerId
+        )
+        let showGuideRole = guide.isActive && speakerId.hasPrefix("remote_")
+        VStack(alignment: .leading, spacing: House.Spacing.xxs) {
+            ForEach(choices, id: \.self) { name in
+                popoverRow(name) {
+                    names.rename(speakerId, to: name)
+                    onClose()
+                }
+            }
+            if !choices.isEmpty { HouseDivider() }
+            if showGuideRole {
+                GuideSpeakerMenu(
+                    roster: guide.roster,
+                    assignment: names.guideAssignments[speakerId] ?? GuideSpeakerAssignment(),
+                    select: {
+                        names.assign($0, to: speakerId)
+                        onClose()
+                    }
+                )
+                HouseDivider()
+            }
+            popoverRow("Type a name…", action: onTypeName)
+            if names.name(for: speakerId) != nil {
+                popoverRow("Clear name") {
+                    names.rename(speakerId, to: "")
+                    onClose()
+                }
+            }
+        }
+        .padding(House.Spacing.xs)
+        .frame(minWidth: 180)
+    }
+
+    private func popoverRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(House.TypeToken.bodySmall)
+                .foregroundStyle(House.ColorToken.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, House.Spacing.xs)
+                .padding(.vertical, House.Spacing.xxs)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
