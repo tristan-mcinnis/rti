@@ -38,6 +38,40 @@ public enum MeetingProcessorConfig {
         ]
     }
 
+    /// The run's prompt. `auto_process_prompt` in the config replaces the
+    /// default; `{transcript}` and `{memory}` are filled in either way. The
+    /// unattended rules live in the skill (its "Unattended runs" section), so
+    /// the default only points there and hands over the exact git commands.
+    /// Permission rules match the typed command, so the run must type the
+    /// memory path exactly as `allowedTools` spells it; the skill cannot spell
+    /// it for this Mac, so the prompt does (2026-11-30: two runs left their
+    /// task lines uncommitted because they typed another spelling).
+    public static func prompt(
+        transcriptPath: String,
+        config: [String: Any],
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> String {
+        let template = config["auto_process_prompt"] as? String ?? defaultPrompt(home: home)
+        return template
+            .replacingOccurrences(of: "{transcript}", with: transcriptPath)
+            .replacingOccurrences(of: "{memory}", with: home.appendingPathComponent("memory").path)
+    }
+
+    public static func defaultPrompt(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
+        let skill = home.appendingPathComponent("skills/meeting").path
+        return """
+        Read \(skill)/SKILL.md and its references/method.md, then follow that skill for this transcript: {transcript}
+
+        This run is unattended: follow the skill's "Unattended runs" rules.
+
+        For step 6, run these git commands one at a time, typed exactly as written with <lane> replaced. No other git command is allowed in this run:
+        git -C {memory} add tasks/<lane>.md
+        git -C {memory} commit -m meeting-tasks -- tasks/<lane>.md
+        git -C {memory} pull --rebase
+        git -C {memory} push
+        """
+    }
+
     /// One log line for a finished run, or nil on a clean exit. Carries the
     /// status only, never any of the run's output.
     public static func exitLogLine(name: String, status: Int32, reason: Process.TerminationReason) -> String? {

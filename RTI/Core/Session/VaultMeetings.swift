@@ -9,7 +9,7 @@ import Foundation
 /// and session notes newest-first, straight off disk — local, instant, no Neon,
 /// no cold-start.
 public enum VaultMeetings {
-    public struct Meeting {
+    public struct Meeting: Sendable {
         /// Sort key: `yyyymmddHHMM` parsed from the filename (HHMM = 0000 when
         /// the name carries only a date). Newest sorts highest.
         public let stamp: String
@@ -39,40 +39,55 @@ public enum VaultMeetings {
         }
     }
 
+    /// Where the `/meeting` skill files a routed project's notes, under a
+    /// project folder laid out as `<root>/<client>/<year>/<project>/`.
+    public static let projectMeetingsSubpath = "07-fieldwork/transcripts/meeting"
+
     /// The project's meetings + session notes, newest first. `scopeRelativePath`
-    /// is the project directory under `databases/` (e.g. `projects/foo`); when
-    /// nil (no workstream set), falls back to the newest meeting notes across
-    /// the whole vault so an unscoped "what was my meeting this morning" still
-    /// answers instead of returning empty.
+    /// is the project directory under `databases/` (e.g. `projects/foo`) or a
+    /// project-root path (`work/<client>/<year>/<project>`); when nil (no
+    /// workstream set), falls back to the newest meeting notes across the
+    /// whole vault and every project's meetings folder, so an unscoped "what
+    /// was my meeting this morning" still answers instead of returning empty.
     public static func recent(scopeRelativePath: String?, limit: Int = 6) -> [Meeting] {
-        guard let dbs = VaultWorkstreamStore.databasesDir() else { return [] }
+        recent(
+            scopeRelativePath: scopeRelativePath,
+            limit: limit,
+            databases: VaultWorkstreamStore.databasesDir(),
+            roots: ProjectRoots.roots()
+        )
+    }
+
+    /// Testable core of `recent`: the knowledge base and the project roots
+    /// are passed in. Notes marked `superseded_by:` are left out.
+    public static func recent(
+        scopeRelativePath: String?,
+        limit: Int,
+        databases dbs: URL?,
+        roots: [ProjectRoots.Root],
+        now: Date = Date()
+    ) -> [Meeting] {
         guard let scope = scopeRelativePath, !scope.isEmpty else {
-            return recentGlobal(under: dbs, limit: limit)
+            return recentGlobal(under: dbs, roots: roots, now: now, limit: limit)
         }
         let slug = (scope as NSString).lastPathComponent
         var found: [Meeting] = []
 
-        // 1) Meeting notes in databases/meetings linked to this project (the
-        //    project slug appears in the note, normally in its `projects:` list).
-        let meetingsDir = dbs.appendingPathComponent("meetings", isDirectory: true)
-        if let urls = try? FileManager.default.contentsOfDirectory(
-            at: meetingsDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-            for url in urls where url.pathExtension == "md" {
-                guard let text = try? String(contentsOf: url, encoding: .utf8), text.contains(slug) else { continue }
-                if let m = make(url: url, under: dbs, text: text, kind: "meeting") { found.append(m) }
-            }
+        if let dbs {
+            // 1) Meeting notes in databases/meetings linked to this project (the
+            //    project slug appears in the note, normally in its `projects:` list).
+            found += notes(in: dbs.appendingPathComponent("meetings", isDirectory: true), kind: "meeting",
+                           path: { relativePath(of: $0, under: dbs) }, require: slug)
+
+            // 2) The project's own session transcript notes (older vault layout).
+            found += notes(in: dbs.appendingPathComponent(scope, isDirectory: true)
+                                .appendingPathComponent("transcripts/notes", isDirectory: true),
+                           kind: "session", path: { relativePath(of: $0, under: dbs) })
         }
 
-        // 2) The project's own session transcript notes — the record of the
-        //    meetings/sessions actually held on this project (RTI writes these).
-        let notesDir = dbs.appendingPathComponent(scope, isDirectory: true)
-            .appendingPathComponent("transcripts/notes", isDirectory: true)
-        if let urls = try? FileManager.default.contentsOfDirectory(
-            at: notesDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-            for url in urls where url.pathExtension == "md" {
-                guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
-                if let m = make(url: url, under: dbs, text: text, kind: "session") { found.append(m) }
-            }
+        // 3) A project under a project root: the notes `/meeting` filed there.
+        if let project = ProjectRoots.resolve(scope, roots: roots) {
+            found += projectNotes(in: project, roots: roots)
         }
 
         return Array(found.sorted { $0.stamp > $1.stamp }.prefix(limit))
@@ -107,25 +122,61 @@ public enum VaultMeetings {
     // MARK: - Helpers
 
     /// Newest meeting notes across the whole vault, unfiltered by project —
-    /// used when no workstream is set. Project session notes live per-project
-    /// under `<project>/transcripts/notes/`, so there's no single dir to scan
-    /// for those without a project to scope to; this covers `databases/meetings/`.
-    private static func recentGlobal(under dbs: URL, limit: Int) -> [Meeting] {
+    /// used when no workstream is set: `databases/meetings/` (the meetings
+    /// inbox) plus the meetings folder of every project under a project root
+    /// (this year and last, the same set Prepare lists).
+    private static func recentGlobal(under dbs: URL?, roots: [ProjectRoots.Root], now: Date, limit: Int) -> [Meeting] {
         var found: [Meeting] = []
-        let meetingsDir = dbs.appendingPathComponent("meetings", isDirectory: true)
-        if let urls = try? FileManager.default.contentsOfDirectory(
-            at: meetingsDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-            for url in urls where url.pathExtension == "md" {
-                guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
-                if let m = make(url: url, under: dbs, text: text, kind: "meeting") { found.append(m) }
-            }
+        if let dbs {
+            found += notes(in: dbs.appendingPathComponent("meetings", isDirectory: true), kind: "meeting",
+                           path: { relativePath(of: $0, under: dbs) })
+        }
+        for project in ProjectRoots.projects(roots: roots, now: now, knowledgeBase: dbs) {
+            found += projectNotes(in: project.url, roots: roots)
         }
         return Array(found.sorted { $0.stamp > $1.stamp }.prefix(limit))
     }
 
-    private static func make(url: URL, under base: URL, text: String, kind: String) -> Meeting? {
+    /// The `/meeting` notes filed in one project folder, shown to the model by
+    /// their project-root path so `read_document` can open them.
+    private static func projectNotes(in project: URL, roots: [ProjectRoots.Root]) -> [Meeting] {
+        notes(in: project.appendingPathComponent(projectMeetingsSubpath, isDirectory: true), kind: "meeting",
+              path: { ProjectRoots.displayPath(of: $0, roots: roots) ?? $0.lastPathComponent })
+    }
+
+    /// Dated `.md` notes in one folder. `require` keeps only notes that
+    /// contain it. Superseded notes are skipped.
+    private static func notes(in dir: URL, kind: String, path: (URL) -> String, require: String? = nil) -> [Meeting] {
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
+        return urls.compactMap { url in
+            guard url.pathExtension == "md",
+                  let text = try? String(contentsOf: url, encoding: .utf8),
+                  require.map({ text.contains($0) }) ?? true,
+                  !isSuperseded(text) else { return nil }
+            return make(url: url, relativePath: path(url), text: text, kind: kind)
+        }
+    }
+
+    /// True when the note's frontmatter carries `superseded_by:`. The
+    /// `/meeting` skill marks an unrouted inbox note this way once a routed
+    /// note for the same call exists, so the call is listed once.
+    public static func isSuperseded(_ text: String) -> Bool {
+        let lines = text.components(separatedBy: .newlines)
+        guard lines.first == "---" else { return false }
+        for line in lines.dropFirst() {
+            if line == "---" { return false }
+            if line.lowercased().hasPrefix("superseded_by:"),
+               !line.dropFirst("superseded_by:".count)
+                   .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"'"))).isEmpty {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func make(url: URL, relativePath rel: String, text: String, kind: String) -> Meeting? {
         guard let stamp = parseStamp(url.lastPathComponent) else { return nil }
-        let rel = relativePath(of: url, under: base)
         return Meeting(
             stamp: stamp,
             displayDate: "\(stamp.prefix(4))-\(stamp.dropFirst(4).prefix(2))-\(stamp.dropFirst(6).prefix(2))",

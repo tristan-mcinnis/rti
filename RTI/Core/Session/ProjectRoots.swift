@@ -44,7 +44,9 @@ public enum ProjectRoots {
     }
 
     /// Resolve `<prefix>/<rest>` under its root. nil when the path names no
-    /// root, or when it escapes the root (`..`, a symlink out).
+    /// root, or when it escapes the root (`..`, a symlink out). A client
+    /// folder that is itself a link at the top of the root counts as part of
+    /// the root, but a path through it must stay inside that link's target.
     public static func resolve(_ relative: String, roots: [Root] = roots()) -> URL? {
         guard let (root, rest) = split(relative, roots: roots) else { return nil }
         let base = root.url
@@ -52,8 +54,34 @@ public enum ProjectRoots {
         guard url.path == base.path || url.path.hasPrefix(base.path + "/") else { return nil }
         let resolved = url.resolvingSymlinksInPath().path
         let baseResolved = base.resolvingSymlinksInPath().path
-        guard resolved == baseResolved || resolved.hasPrefix(baseResolved + "/") else { return nil }
+        if resolved == baseResolved || resolved.hasPrefix(baseResolved + "/") { return url }
+        // Through a client link: the client is read from the cleaned path, and
+        // the resolved path must be the link's target plus the same rest, so
+        // a second link anywhere below the client is refused.
+        let inside = url.path == base.path ? [] : url.path.dropFirst(base.path.count + 1).split(separator: "/").map(String.init)
+        guard let client = inside.first,
+              let target = clientLinkTarget(base.appendingPathComponent(client), root: base) else { return nil }
+        let below = inside.dropFirst().joined(separator: "/")
+        guard resolved == (below.isEmpty ? target : target + "/" + below) else { return nil }
         return url
+    }
+
+    /// The resolved folder a client-level link points to, or nil when the
+    /// entry is not a link to a folder, or links to the home folder, a folder
+    /// above it, or a folder above the root (that would open everything).
+    /// 2026-11-30: client folders live in a synced drive and are linked into
+    /// the work tree, so the project list and every read under them came
+    /// back empty.
+    static func clientLinkTarget(_ entry: URL, root: URL) -> String? {
+        guard (try? entry.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true else { return nil }
+        let target = entry.resolvingSymlinksInPath().path
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: target, isDirectory: &isDir), isDir.boolValue else { return nil }
+        let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
+        let rootPath = root.resolvingSymlinksInPath().path
+        func covers(_ path: String) -> Bool { target == "/" || path == target || path.hasPrefix(target + "/") }
+        guard !covers(home), !covers(rootPath) else { return nil }
+        return target
     }
 
     /// True when the path starts with a root prefix, so the caller must not
@@ -87,7 +115,7 @@ public enum ProjectRoots {
         let fm = FileManager.default
         var items: [VaultItem] = []
         for root in roots {
-            for client in subdirectories(of: root.url) where !skipDirComponents.contains(client.lastPathComponent) {
+            for client in subdirectories(of: root.url, followingLinks: true) where !skipDirComponents.contains(client.lastPathComponent) {
                 for y in years {
                     let yearDir = client.appendingPathComponent(y, isDirectory: true)
                     for project in subdirectories(of: yearDir)
@@ -149,10 +177,15 @@ public enum ProjectRoots {
         return nil
     }
 
-    private static func subdirectories(of dir: URL) -> [URL] {
+    /// `followingLinks` also keeps an entry that links to a folder: only the
+    /// client level of a root, where client folders may be links.
+    private static func subdirectories(of dir: URL, followingLinks: Bool = false) -> [URL] {
         guard let urls = try? FileManager.default.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
+            at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]
         ) else { return [] }
-        return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        return urls.filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                || (followingLinks && clientLinkTarget($0, root: dir) != nil)
+        }
     }
 }

@@ -34,7 +34,7 @@ general terms. This file records the specific wiring, with `~` paths.
 }
 ```
 
-The file also carries `auto_process_prompt`, a custom prompt for the unattended `/meeting` run. `auto_process` (default false) turns that run on; `auto_process_scoped_tools` (default false) adds the fixed `--allowedTools` list; the run always uses `--permission-mode acceptEdits` and never skips permissions. Optional keys: `soniox_file_script` moves the transcript-upgrade script. The local vision lane talks to the local-models daemon.
+The file can carry `auto_process_prompt`, a custom prompt for the unattended `/meeting` run (`{transcript}` and `{memory}` are filled in). This Mac leaves it out and uses the built-in prompt, which points at the skill's "Unattended runs" rules and gives the exact git commands; the rules live only in the skill. `auto_process` (default false) turns that run on; `auto_process_scoped_tools` (default false) adds the fixed `--allowedTools` list; the run always uses `--permission-mode acceptEdits` and never skips permissions. Optional keys: `soniox_file_script` moves the transcript-upgrade script. The local vision lane talks to the local-models daemon.
 
 ## Where everything goes
 

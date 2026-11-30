@@ -398,7 +398,11 @@ struct AssistantInputView: View {
         // are read once, not on every keystroke.
         .onChange(of: layer) { _, newLayer in
             guard newLayer == .mention || newLayer == .addContext else { return }
-            if contextMeetings.isEmpty { contextMeetings = Self.loadContextMeetings() }
+            guard contextMeetings.isEmpty else { return }
+            Task {
+                let meetings = await Self.loadContextMeetings()
+                if contextMeetings.isEmpty { contextMeetings = meetings }
+            }
         }
     }
 

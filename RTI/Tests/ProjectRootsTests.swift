@@ -78,6 +78,90 @@ final class ProjectRootsTests: XCTestCase {
         XCTAssertNil(VaultFiles.resolve("work/Acme/\(year)/acme-launch/escape.md"))
     }
 
+    /// 2026-11-30: client folders live in a synced drive and are linked into
+    /// the work tree. Those clients were missing from the project list and
+    /// every read under them was refused.
+    func testLinkedClientFolderIsListedAndReadable() throws {
+        let drive = tmp.appendingPathComponent("Drive/Globex", isDirectory: true)
+        try write("# Globex status", to: drive.appendingPathComponent("\(year)/globex-refresh/00-status.md"))
+        try write("---\ntitle: Briefing\n---\n", to: drive.appendingPathComponent(
+            "\(year)/globex-refresh/07-fieldwork/transcripts/meeting/\(year)1127-briefing-refresh.md"))
+        try FileManager.default.createSymbolicLink(at: work.appendingPathComponent("Globex"), withDestinationURL: drive)
+        let roots = ProjectRoots.roots(config: ["project_roots": [work.path]])
+
+        XCTAssertTrue(ProjectRoots.projects(roots: roots, knowledgeBase: nil).map(\.name).contains("Globex · globex-refresh"))
+        XCTAssertNotNil(ProjectRoots.resolve("work/Globex/\(year)/globex-refresh/00-status.md", roots: roots))
+        XCTAssertEqual(
+            VaultMeetings.recent(scopeRelativePath: "work/Globex/\(year)/globex-refresh", limit: 6,
+                                 databases: nil, roots: roots).map(\.title),
+            ["Briefing"])
+    }
+
+    /// A path through a linked client must stay inside the link's target.
+    func testLinkInsideLinkedClientCannotEscape() throws {
+        let drive = tmp.appendingPathComponent("Drive/Globex", isDirectory: true)
+        try write("# Globex status", to: drive.appendingPathComponent("\(year)/globex-refresh/00-status.md"))
+        try FileManager.default.createSymbolicLink(at: work.appendingPathComponent("Globex"), withDestinationURL: drive)
+        try FileManager.default.createSymbolicLink(
+            at: drive.appendingPathComponent("\(year)/globex-refresh/escape.md"),
+            withDestinationURL: tmp.appendingPathComponent("outside.md"))
+        let roots = ProjectRoots.roots(config: ["project_roots": [work.path]])
+
+        XCTAssertNil(ProjectRoots.resolve("work/Globex/\(year)/globex-refresh/escape.md", roots: roots))
+    }
+
+    /// Review 2026-11-30: a second link below the client is refused even when
+    /// it stays inside the client's own target, and the client is read from
+    /// the cleaned path, so `..` cannot borrow another client's link.
+    func testSecondLinkBelowLinkedClientIsRefused() throws {
+        let drive = tmp.appendingPathComponent("Drive/Globex", isDirectory: true)
+        try write("# Globex status", to: drive.appendingPathComponent("\(year)/globex-refresh/00-status.md"))
+        try write("other", to: drive.appendingPathComponent("\(year)/globex-other/notes.md"))
+        try FileManager.default.createSymbolicLink(at: work.appendingPathComponent("Globex"), withDestinationURL: drive)
+        try FileManager.default.createSymbolicLink(
+            at: drive.appendingPathComponent("\(year)/globex-refresh/inner.md"),
+            withDestinationURL: drive.appendingPathComponent("\(year)/globex-other/notes.md"))
+        try FileManager.default.createSymbolicLink(
+            at: work.appendingPathComponent("Acme/\(year)/acme-launch/borrow.md"),
+            withDestinationURL: drive.appendingPathComponent("\(year)/globex-other/notes.md"))
+        let roots = ProjectRoots.roots(config: ["project_roots": [work.path]])
+
+        XCTAssertNotNil(ProjectRoots.resolve("work/Globex/\(year)/globex-other/notes.md", roots: roots))
+        XCTAssertNil(ProjectRoots.resolve("work/Globex/\(year)/globex-refresh/inner.md", roots: roots))
+        XCTAssertNil(ProjectRoots.resolve("work/Globex/../Acme/\(year)/acme-launch/borrow.md", roots: roots))
+    }
+
+    /// A sibling folder that shares the target's name prefix is not inside it.
+    func testTargetPrefixDoesNotCoverASiblingFolder() throws {
+        let drive = tmp.appendingPathComponent("Drive/Globex", isDirectory: true)
+        try write("# Globex status", to: drive.appendingPathComponent("\(year)/globex-refresh/00-status.md"))
+        try write("sibling", to: tmp.appendingPathComponent("Drive/Globex-other/notes.md"))
+        try FileManager.default.createSymbolicLink(at: work.appendingPathComponent("Globex"), withDestinationURL: drive)
+        try FileManager.default.createSymbolicLink(
+            at: drive.appendingPathComponent("sib.md"), withDestinationURL: tmp.appendingPathComponent("Drive/Globex-other/notes.md"))
+        let roots = ProjectRoots.roots(config: ["project_roots": [work.path]])
+        XCTAssertNil(ProjectRoots.resolve("work/Globex/sib.md", roots: roots))
+    }
+
+    /// A client link to a folder above the root would open everything.
+    func testClientLinkAboveTheRootIsRefused() throws {
+        try FileManager.default.createSymbolicLink(at: work.appendingPathComponent("Wide"), withDestinationURL: tmp)
+        let roots = ProjectRoots.roots(config: ["project_roots": [work.path]])
+        XCTAssertNil(ProjectRoots.resolve("work/Wide/outside.md", roots: roots))
+        XCTAssertFalse(ProjectRoots.projects(roots: roots, knowledgeBase: nil).map(\.name).contains { $0.hasPrefix("Wide") })
+    }
+
+    /// A link to a folder one level down (not a client) is still not followed.
+    func testLinkedFolderInsideAClientIsNotListed() throws {
+        let drive = tmp.appendingPathComponent("Drive/linked-year", isDirectory: true)
+        try write("# Hidden", to: drive.appendingPathComponent("acme-hidden/00-status.md"))
+        try FileManager.default.createSymbolicLink(
+            at: work.appendingPathComponent("Acme/\(year - 1)/acme-hidden-link"), withDestinationURL: drive)
+        let roots = ProjectRoots.roots(config: ["project_roots": [work.path]])
+        XCTAssertFalse(ProjectRoots.projects(roots: roots, knowledgeBase: nil).map(\.name).contains { $0.contains("hidden") })
+        XCTAssertNil(ProjectRoots.resolve("work/Acme/\(year - 1)/acme-hidden-link/acme-hidden/00-status.md", roots: roots))
+    }
+
     func testSymlinkedFileIsNotGrepped() throws {
         let link = work.appendingPathComponent("Acme/\(year)/acme-launch/linked.md")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: tmp.appendingPathComponent("outside.md"))

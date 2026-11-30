@@ -101,6 +101,34 @@ final class MeetingProcessorConfigTests: XCTestCase {
         XCTAssertFalse(tools.contains("Write") || tools.contains("Edit"))
     }
 
+    /// 2026-11-30: permission rules match the typed command, and two runs
+    /// typed the memory path in another spelling, so their commits waited for
+    /// an approval nobody could give. Every git line the prompt hands over must
+    /// be on the allow list, for every lane, exactly as typed.
+    func testPromptGitCommandsAreAllAllowed() {
+        let home = URL(fileURLWithPath: "/Users/test")
+        let prompt = MeetingProcessorConfig.prompt(transcriptPath: "/t/x-transcript.txt", config: [:], home: home)
+        let tools = Set(MeetingProcessorConfig.allowedTools(home: home))
+        let gitLines = prompt.components(separatedBy: "\n").filter { $0.hasPrefix("git ") }
+
+        XCTAssertEqual(gitLines.count, 4)
+        XCTAssertTrue(prompt.contains("/t/x-transcript.txt"))
+        XCTAssertFalse(prompt.contains("{memory}") || prompt.contains("{transcript}"))
+        for lane in MeetingProcessorConfig.taskLanes {
+            for line in gitLines {
+                let command = line.replacingOccurrences(of: "<lane>", with: lane)
+                XCTAssertTrue(tools.contains("Bash(\(command))"), "not allowed: \(command)")
+            }
+        }
+    }
+
+    func testCustomPromptStillGetsTheMemoryPath() {
+        let home = URL(fileURLWithPath: "/Users/test")
+        let prompt = MeetingProcessorConfig.prompt(
+            transcriptPath: "/t/x.txt", config: ["auto_process_prompt": "{transcript} | {memory}"], home: home)
+        XCTAssertEqual(prompt, "/t/x.txt | /Users/test/memory")
+    }
+
     /// 2026-11-20: a client folder and the meetings inbox link into a synced
     /// drive, so the run could not write its notes there.
     func testLinkedWorkFoldersAreAddedOnce() throws {

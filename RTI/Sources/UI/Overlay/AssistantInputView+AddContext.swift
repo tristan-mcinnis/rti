@@ -163,8 +163,11 @@ extension AssistantInputView {
     }
 
     /// The recent meetings and sessions for the current scope, newest first.
-    static func loadContextMeetings() -> [VaultMeetings.Meeting] {
-        VaultMeetings.recent(scopeRelativePath: MeetingContextStore.shared.fileAccessScopePath, limit: 6)
+    /// Read off the main thread: with no project set it walks every
+    /// project's meeting folder, most of them on a synced drive.
+    @MainActor static func loadContextMeetings() async -> [VaultMeetings.Meeting] {
+        let scope = MeetingContextStore.shared.fileAccessScopePath
+        return await Task.detached { VaultMeetings.recent(scopeRelativePath: scope, limit: 6) }.value
     }
 
     /// The pane draws plain rows, so the one it hands back is looked up by
