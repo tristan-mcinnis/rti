@@ -76,6 +76,23 @@ public enum SpeakerLabelMapping {
         return labels.sorted { (rank($0), number($0)) < (rank($1), number($1)) }
     }
 
+    /// Substitute speaker names in transcript headers (`\`0:01\` **Label:**`)
+    /// only, keeping spoken words verbatim even if a speaker mentions a system
+    /// label in speech.
+    public static func replacingTranscriptHeaders(in text: String, with names: [String: String]) -> String {
+        guard !names.isEmpty else { return text }
+        return text.components(separatedBy: "\n").map { line in
+            guard line.hasPrefix("`"),
+                  let start = line.range(of: "` **"),
+                  let end = line.range(of: ":**", range: start.upperBound..<line.endIndex),
+                  let rawName = names[String(line[start.upperBound..<end.lowerBound])]
+            else { return line }
+            let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return line }
+            return String(line[..<start.upperBound]) + name + line[end.lowerBound...]
+        }.joined(separator: "\n")
+    }
+
     private static func numericSuffix(of key: String, afterPrefix prefix: String) -> Int? {
         guard key.hasPrefix(prefix) else { return nil }
         return Int(key.dropFirst(prefix.count))

@@ -118,18 +118,12 @@ extension SessionsWindowModel {
         let upgradedGuide = archivedGuideRoster != nil && file.name == "transcript"
             && FileManager.default.fileExists(atPath: file.url.deletingLastPathComponent()
                 .appendingPathComponent("transcript.upgraded.md").path)
-        if archivedGuideRoster == nil {
-            fileText = applyingSpeakerNames(to: text)
-        } else if file.name == "transcript", !upgradedGuide {
+        if file.name == "transcript", !upgradedGuide {
             // Substitute the header only. Spoken words stay verbatim, including
             // mentions of another speaker's system label.
-            fileText = text.components(separatedBy: "\n").map { line in
-                guard line.hasPrefix("`"), let start = line.range(of: "` **"),
-                      let end = line.range(of: ":**", range: start.upperBound..<line.endIndex),
-                      let name = speakerNames[String(line[start.upperBound..<end.lowerBound])]
-                else { return line }
-                return String(line[..<start.upperBound]) + name + line[end.lowerBound...]
-            }.joined(separator: "\n")
+            fileText = SpeakerLabelMapping.replacingTranscriptHeaders(in: text, with: speakerNames)
+        } else if archivedGuideRoster == nil, file.name != "transcript" {
+            fileText = applyingSpeakerNames(to: text)
         } else {
             fileText = text
         }

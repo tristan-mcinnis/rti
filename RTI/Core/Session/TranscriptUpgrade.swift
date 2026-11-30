@@ -3,12 +3,14 @@ import Foundation
 public struct TranscriptUpgradeSegment: Equatable, Sendable {
     public let speaker: String
     public let startMs: Int
+    public let endMs: Int?
     public let text: String
     public let source: SonioxAsyncTurnSource?
 
-    public init(speaker: String, startMs: Int, text: String, source: SonioxAsyncTurnSource? = nil) {
+    public init(speaker: String, startMs: Int, endMs: Int? = nil, text: String, source: SonioxAsyncTurnSource? = nil) {
         self.speaker = speaker
         self.startMs = startMs
+        self.endMs = endMs
         self.text = text
         self.source = source
     }
@@ -258,9 +260,17 @@ public enum TranscriptUpgradePipeline {
         }
         let journal = try SessionMarkerJournal.read(in: sessionDir)
         var evidence = try SessionEvidence.read(in: sessionDir)
-        // The live system-leg turns, read before anything is replaced, so
-        // typed names can follow their voices to the new numbering.
-        let liveTurnsForNames = liveSystemTurns(in: sessionDir, evidence: evidence)
+        let hadUpgradedTranscript = FileManager.default.fileExists(
+            atPath: sessionDir.appendingPathComponent("transcript.upgraded.md").path
+        )
+        // Read the previous turns before anything is replaced: on a first
+        // upgrade, typed live names follow their voices; on a re-upgrade,
+        // post-call human corrections follow their voices from the previous
+        // upgraded revision instead of reverting to speaker-names.live.json.
+        let previousUpgradedTurns = hadUpgradedTranscript
+            ? previousUpgradedSystemTurns(in: sessionDir, evidence: evidence) : nil
+        let liveTurnsForNames = hadUpgradedTranscript
+            ? nil : liveSystemTurns(in: sessionDir, evidence: evidence)
         guard !segments.isEmpty || !journal.isEmpty || (evidence?.notes.isEmpty == false) else {
             throw TranscriptUpgradePipelineError.emptyTranscript(providerDisplayName)
         }
@@ -335,7 +345,15 @@ public enum TranscriptUpgradePipeline {
 
         progress("Writing upgraded transcript")
         let artifactResult = try TranscriptUpgradeArtifacts.installUpgradedTranscript(markdown: md, in: sessionDir)
-        if let liveTurnsForNames, try SpeakerNameRemap.apply(in: sessionDir, live: liveTurnsForNames, upgraded: segments) {
+        if hadUpgradedTranscript {
+            if let previousUpgradedTurns,
+               try SpeakerNameRemap.applyReupgrade(in: sessionDir, previous: previousUpgradedTurns, upgraded: segments)
+            {
+                progress("Moved typed speaker names to the upgraded speaker numbers")
+            }
+        } else if let liveTurnsForNames,
+                  try SpeakerNameRemap.apply(in: sessionDir, live: liveTurnsForNames, upgraded: segments)
+        {
             progress("Moved typed speaker names to the upgraded speaker numbers")
         }
 
@@ -355,14 +373,11 @@ extension TranscriptUpgradePipeline {
     /// assignments on the live speaker IDs, and a re-upgrade with no live
     /// record left has nothing to match.
     static func liveSystemTurns(in sessionDir: URL, evidence: SessionEvidence?) -> [TranscriptUpgradeSegment]? {
-        if let data = try? Data(contentsOf: sessionDir.appendingPathComponent("session.json")),
-           let metadata = try? JSONDecoder().decode(SessionArchiveMetadata.self, from: data), metadata.guidePath != nil {
-            return nil
-        }
+        guard !isGuidedSession(in: sessionDir) else { return nil }
         if let turns = evidence?.turns, !turns.isEmpty {
             return turns.filter { $0.leg == "Them" }.map {
                 TranscriptUpgradeSegment(speaker: SpeakerLabelMapping.displayLabel(forRawKey: $0.rawSpeaker) ?? $0.rawSpeaker,
-                                         startMs: $0.liveStartMs, text: $0.original)
+                                         startMs: $0.liveStartMs, endMs: $0.endMs, text: $0.original)
             }
         }
         let proof = sessionDir.appendingPathComponent("transcript.live.md")
@@ -371,6 +386,32 @@ extension TranscriptUpgradePipeline {
             : FileManager.default.fileExists(atPath: upgraded.path) ? nil : sessionDir.appendingPathComponent("transcript.md")
         guard let source, let text = try? String(contentsOf: source, encoding: .utf8) else { return nil }
         return TranscriptUpgradeMerge.liveSegments(from: text, remote: true)
+    }
+
+    /// The previous upgraded transcript's system-leg turns for re-upgrade
+    /// name carryover, or nil for guided sessions.
+    static func previousUpgradedSystemTurns(in sessionDir: URL, evidence: SessionEvidence?) -> [TranscriptUpgradeSegment]? {
+        guard !isGuidedSession(in: sessionDir) else { return nil }
+        if let upgraded = evidence?.upgradedTurns, !upgraded.isEmpty {
+            let remote = upgraded.filter { $0.speaker == "Them" || $0.speaker.hasPrefix("Remote speaker") }
+            if !remote.isEmpty {
+                return remote.map { turn in
+                    let endMs = turn.providerSource?.providerEndMs.map { $0 + (turn.providerSource?.legOffsetMs ?? 0) }
+                    return TranscriptUpgradeSegment(speaker: turn.speaker, startMs: turn.playbackStartMs,
+                                                    endMs: endMs, text: turn.text, source: turn.providerSource)
+                }
+            }
+        }
+        let upgradedURL = sessionDir.appendingPathComponent("transcript.upgraded.md")
+        guard let text = try? String(contentsOf: upgradedURL, encoding: .utf8) else { return nil }
+        return TranscriptUpgradeMerge.liveSegments(from: text, remote: true)
+    }
+
+    private static func isGuidedSession(in sessionDir: URL) -> Bool {
+        guard let data = try? Data(contentsOf: sessionDir.appendingPathComponent("session.json")),
+              let metadata = try? JSONDecoder().decode(SessionArchiveMetadata.self, from: data)
+        else { return false }
+        return metadata.guidePath != nil
     }
 }
 

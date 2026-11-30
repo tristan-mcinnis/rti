@@ -619,6 +619,35 @@ final class SessionArchiveRecoveryTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: XCTUnwrap(sidecarFile()), encoding: .utf8).contains("Fixture note: config case"))
     }
 
+    func testReupgradeOrExportRetryDoesNotStartASecondMeetingNote() throws {
+        let directory = try XCTUnwrap(archive(transcript: [entry("Invented words for retry guard")]))
+        let transcriptURL = directory.appendingPathComponent("transcript.md")
+        var starts = 0
+
+        // A failed/skipped start does not write the marker, so a retry can run.
+        TranscriptUpgradeService.runMeetingProcessorUnlessWritten(transcriptURL: transcriptURL, session: directory) { _ in
+            starts += 1
+            return false
+        }
+        XCTAssertEqual(starts, 1)
+        XCTAssertFalse(SessionArchive.meetingNoteWritten(in: directory))
+
+        // First real start writes the marker.
+        TranscriptUpgradeService.runMeetingProcessorUnlessWritten(transcriptURL: transcriptURL, session: directory) { _ in
+            starts += 1
+            return true
+        }
+        XCTAssertEqual(starts, 2)
+        XCTAssertTrue(SessionArchive.meetingNoteWritten(in: directory))
+
+        // A later export retry or manual re-upgrade must not start a second note.
+        TranscriptUpgradeService.runMeetingProcessorUnlessWritten(transcriptURL: transcriptURL, session: directory) { _ in
+            starts += 1
+            return true
+        }
+        XCTAssertEqual(starts, 2)
+    }
+
     /// F6 (batch 6): Stop could not write the sidecar (a folder sits at its
     /// path, as when the disk or mount refuses the file). That is no longer
     /// silent: the export after the upgrade fails and keeps the retry, and

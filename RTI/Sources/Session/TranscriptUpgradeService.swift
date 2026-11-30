@@ -177,14 +177,21 @@ enum TranscriptUpgradeService {
         )
     }
 
-    /// One meeting note per session: a note already written from the live
-    /// transcript is not written again when the upgrade lands later.
-    private static func runMeetingProcessorUnlessWritten(transcriptURL: URL, session: URL) {
-        if SessionArchive.meetingNoteFromLiveWritten(in: session) {
-            RTILog.log("upgraded transcript exported; the meeting note was already written from the live transcript", category: .archive)
+    /// One meeting note per session: a note already started from the live
+    /// transcript or an earlier upgrade is not started again on an export
+    /// retry or manual re-upgrade.
+    static func runMeetingProcessorUnlessWritten(
+        transcriptURL: URL,
+        session: URL,
+        run: (URL) -> Bool = { SessionArchive.runMeetingProcessor(transcriptURL: $0) }
+    ) {
+        if SessionArchive.meetingNoteWritten(in: session) {
+            RTILog.log("upgraded transcript exported; the meeting note was already started for this session", category: .archive)
             return
         }
-        SessionArchive.runMeetingProcessor(transcriptURL: transcriptURL)
+        if run(transcriptURL) {
+            SessionArchive.markMeetingNoteFromUpgradeWritten(in: session)
+        }
     }
 
     /// The automatic pass after a recording: one more try if the provider

@@ -69,10 +69,10 @@ public enum SpeakerNameRemap {
         return SpeakerNameArchive(names: names, assignments: archive.assignments)
     }
 
-    /// Re-key `speaker-names.json` in `directory` after an upgrade. The
-    /// first upgrade copies the live map to `speaker-names.live.json`; a
-    /// later upgrade starts from that copy again. Returns true when the
-    /// names file was rewritten.
+    /// Re-key `speaker-names.json` in `directory` after the first upgrade.
+    /// Copies the live map to `speaker-names.live.json` before rewriting.
+    /// Never overwrites post-call edits if `speaker-names.live.json` already
+    /// exists; subsequent upgrades use `applyReupgrade(in:previous:upgraded:)`.
     @discardableResult
     public static func apply(in directory: URL, live: [TranscriptUpgradeSegment],
                              upgraded: [TranscriptUpgradeSegment]) throws -> Bool
@@ -80,16 +80,33 @@ public enum SpeakerNameRemap {
         let current = directory.appendingPathComponent("speaker-names.json")
         let kept = directory.appendingPathComponent(liveFileName)
         let manager = FileManager.default
-        let source = manager.fileExists(atPath: kept.path) ? kept : current
-        guard manager.fileExists(atPath: source.path), !live.isEmpty else { return false }
-        let archive = try JSONDecoder().decode(SpeakerNameArchive.self, from: Data(contentsOf: source))
+        guard !manager.fileExists(atPath: kept.path),
+              manager.fileExists(atPath: current.path), !live.isEmpty else { return false }
+        let archive = try JSONDecoder().decode(SpeakerNameArchive.self, from: Data(contentsOf: current))
         guard archive.names.keys.contains(where: { isNumberedRemote(SpeakerLabelMapping.displayLabel(forRawKey: $0) ?? $0) })
         else { return false }
-        if source == current {
-            try manager.copyItem(at: current, to: kept)
-            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: kept.path)
-        }
+        try manager.copyItem(at: current, to: kept)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: kept.path)
         let remapped = remap(archive, mapping: mapping(live: live, upgraded: upgraded))
+        try JSONEncoder().encode(remapped).write(to: current, options: .atomic)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: current.path)
+        return true
+    }
+
+    /// Re-key `speaker-names.json` in `directory` after a re-upgrade, starting
+    /// from the current post-call names rather than `speaker-names.live.json`
+    /// so human corrections made after an earlier upgrade are preserved.
+    @discardableResult
+    public static func applyReupgrade(in directory: URL, previous: [TranscriptUpgradeSegment],
+                                      upgraded: [TranscriptUpgradeSegment]) throws -> Bool
+    {
+        let current = directory.appendingPathComponent("speaker-names.json")
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: current.path), !previous.isEmpty else { return false }
+        let archive = try JSONDecoder().decode(SpeakerNameArchive.self, from: Data(contentsOf: current))
+        guard archive.names.keys.contains(where: { isNumberedRemote(SpeakerLabelMapping.displayLabel(forRawKey: $0) ?? $0) })
+        else { return false }
+        let remapped = remap(archive, mapping: mapping(live: previous, upgraded: upgraded))
         try JSONEncoder().encode(remapped).write(to: current, options: .atomic)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: current.path)
         return true
@@ -106,10 +123,15 @@ public enum SpeakerNameRemap {
         let end: Int
     }
 
-    /// Each turn lasts until the next turn on the same leg starts.
+    /// Prefer actual speech end times when available; otherwise each turn
+    /// lasts until the next turn on the same leg starts (capped at `lastTurnMs`).
     private static func spans(_ segments: [TranscriptUpgradeSegment]) -> [Span] {
         let sorted = segments.sorted { $0.startMs < $1.startMs }
         return sorted.enumerated().map { index, segment in
+            let explicitEnd = segment.endMs ?? segment.source?.providerEndMs.map { $0 + (segment.source?.legOffsetMs ?? 0) }
+            if let explicitEnd, explicitEnd > segment.startMs {
+                return Span(speaker: segment.speaker, start: segment.startMs, end: explicitEnd)
+            }
             let next = index + 1 < sorted.count ? sorted[index + 1].startMs : segment.startMs + lastTurnMs
             return Span(speaker: segment.speaker, start: segment.startMs, end: max(segment.startMs, min(next, segment.startMs + lastTurnMs)))
         }

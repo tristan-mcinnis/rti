@@ -419,9 +419,24 @@ enum SessionArchive {
     /// call, or an upgrade that failed twice). A later upgrade then refreshes
     /// the raw transcript but starts no second note.
     static let liveNoteMarker = "meeting-note-from-live.json"
+    /// Written when an upgraded transcript started `/meeting`, so an export
+    /// retry or manual re-upgrade refreshes the raw transcript without
+    /// starting a second note.
+    static let upgradedNoteMarker = "meeting-note-from-upgrade.json"
 
     static func meetingNoteFromLiveWritten(in dir: URL) -> Bool {
         FileManager.default.fileExists(atPath: dir.appendingPathComponent(liveNoteMarker).path)
+    }
+
+    static func meetingNoteWritten(in dir: URL) -> Bool {
+        meetingNoteFromLiveWritten(in: dir)
+            || FileManager.default.fileExists(atPath: dir.appendingPathComponent(upgradedNoteMarker).path)
+    }
+
+    static func markMeetingNoteFromUpgradeWritten(in dir: URL) {
+        let marker = dir.appendingPathComponent(upgradedNoteMarker)
+        let body = Data(#"{"source":"upgrade"}"#.utf8)
+        _ = FileManager.default.createFile(atPath: marker.path, contents: body, attributes: [.posixPermissions: 0o600])
     }
 
     /// Export the live transcript and start `/meeting` on it. Returns false
@@ -453,19 +468,20 @@ enum SessionArchive {
     /// repo's commit and push.
     private static let runningMeetingProcessors = OSAllocatedUnfairLock(initialState: Set<String>())
 
-    static func runMeetingProcessor(transcriptURL: URL) {
+    @discardableResult
+    static func runMeetingProcessor(transcriptURL: URL) -> Bool {
         guard MeetingProcessorConfig.isEnabled(config: appConfig()) else {
             RTILog.log("meeting processor: auto_process is off; skipped \(transcriptURL.lastPathComponent)", category: .archive)
-            return
+            return false
         }
         guard let claude = ExternalTools.claude() else {
             RTILog.log("meeting processor: claude CLI not found; skipped \(transcriptURL.lastPathComponent)", category: .archive)
-            return
+            return false
         }
         let key = transcriptURL.standardizedFileURL.path
         guard runningMeetingProcessors.withLock({ $0.insert(key).inserted }) else {
             RTILog.log("meeting processor: already running for \(transcriptURL.lastPathComponent); skipped", category: .archive)
-            return
+            return false
         }
         let workdir = MeetingProcessorConfig.workingDirectory()
         let prompt = meetingProcessorPrompt(transcriptURL: transcriptURL)
@@ -498,10 +514,12 @@ enum SessionArchive {
         do {
             try proc.run()
             RTILog.log("meeting processor started for \(transcriptURL.lastPathComponent)", category: .archive)
+            return true
         } catch {
             _ = runningMeetingProcessors.withLock { $0.remove(key) }
             try? logHandle?.close()
             RTILog.log("meeting processor failed to start: \(error.localizedDescription)", category: .archive)
+            return false
         }
     }
 

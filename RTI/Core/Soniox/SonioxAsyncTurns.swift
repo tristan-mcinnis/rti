@@ -37,7 +37,8 @@ public enum SonioxAsyncTurns {
                 }
                 let source = SonioxAsyncTurnSource(responseFile: file, tokenIndices: indices, providerSpeaker: cluster,
                                                    providerStartMs: reportedStart, providerEndMs: reportedEnd, legOffsetMs: offsetMs)
-                turns.append(.init(speaker: label, startMs: displayStart + offsetMs, text: words, source: source))
+                turns.append(.init(speaker: label, startMs: displayStart + offsetMs,
+                                   endMs: reportedEnd.map { $0 + offsetMs }, text: words, source: source))
             }
             indices.removeAll(keepingCapacity: true)
             words = ""
