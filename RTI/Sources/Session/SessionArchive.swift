@@ -71,7 +71,7 @@ enum SessionArchive {
     static func pendingAutomaticUpgrades() -> [ArchivedSession] {
         // Recovery is not a Recent-sessions view: an older interrupted job
         // must not disappear just because newer sessions were recorded.
-        recentSessions(limit: .max).filter {
+        recentSessions(limit: .max, readsTitles: false).filter {
             $0.isRTIArchive
                 && $0.date != nil
                 && FileManager.default.fileExists(atPath: $0.url.appendingPathComponent(automaticUpgradeMarker).path)
@@ -1225,9 +1225,10 @@ extension SessionArchive {
     }
 
     /// Recent archived sessions, newest first (folder names are timestamp-
-    /// prefixed, so reverse lexicographic = newest-first). Backs a convenience
-    /// launcher only — returns folders to reveal in Finder, not content to read.
-    static func recentSessions(limit: Int = 10) -> [ArchivedSession] {
+    /// prefixed, so reverse lexicographic = newest-first). Enumerates folder
+    /// stamps without per-folder reads, then reads titles only for the kept
+    /// rows. Callers that need no titles pass `readsTitles: false`.
+    static func recentSessions(limit: Int = 10, readsTitles: Bool = true) -> [ArchivedSession] {
         let rtiSessions: [ArchivedSession]
         if let base = sessionsBaseDirectory(),
            let urls = try? FileManager.default.contentsOfDirectory(
@@ -1240,7 +1241,7 @@ extension SessionArchive {
                     transcriptURL: $0.appendingPathComponent("transcript.md"),
                     isRTIArchive: true,
                     date: folderStamp.date(from: $0.lastPathComponent),
-                    title: titleFile(at: $0),
+                    title: nil,
                     displayName: prettyName($0.lastPathComponent)
                 ) }
         } else {
@@ -1252,7 +1253,17 @@ extension SessionArchive {
                 ($0.date ?? .distantPast) > ($1.date ?? .distantPast)
             }
             .prefix(limit)
-            .map { $0 }
+            .map { session in
+                guard readsTitles, session.isRTIArchive else { return session }
+                return ArchivedSession(
+                    url: session.url,
+                    transcriptURL: session.transcriptURL,
+                    isRTIArchive: true,
+                    date: session.date,
+                    title: titleFile(at: session.url),
+                    displayName: session.displayName
+                )
+            }
     }
 
     /// Legacy recorded meetings (`.meeting.json` sidecars in the vault's
