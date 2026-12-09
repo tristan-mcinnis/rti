@@ -12,7 +12,7 @@ final class AssistantActionTests: XCTestCase {
         XCTAssertEqual(Set(ids).count, ids.count, "ids must be unique")
         XCTAssertEqual(
             Set(ids),
-            ["assist", "answerLatest", "sayNext", "followups", "keyTensions", "probe", "themes", "saidVsDone", "recap", "quickRecap"]
+            ["assist", "answerLatest", "sayNext", "followups", "keyTensions", "probe", "themes", "saidVsDone", "recap", "quickRecap", "closeLoop"]
         )
     }
 
@@ -69,12 +69,14 @@ final class AssistantActionTests: XCTestCase {
         XCTAssertEqual(PrimaryActionMigration.resolve(stored: nil, alreadyMigrated: true), quick)
     }
 
-    func test_primaryEligible_allInOrder() {
-        // Every action is currently bindable to ⌘⏎, preserved in catalogue order.
+    func test_primaryEligible_preservesOrderAndExcludesMeetingClose() {
         XCTAssertEqual(
             AssistantAction.primaryEligibleActions.map(\.id),
-            AssistantAction.all.map(\.id)
+            AssistantAction.all.map(\.id).filter { $0 != "closeLoop" }
         )
+        let close = AssistantAction.byID("closeLoop")
+        XCTAssertEqual(close?.label, "Close the loop")
+        XCTAssertNil(close?.hotkey)
     }
 
     func test_hotkeyDisplay_includesShiftInConventionalOrder() {

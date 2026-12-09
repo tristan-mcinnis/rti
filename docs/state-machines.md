@@ -665,6 +665,12 @@ The upgrade is the `upgrading` phase plus an on-disk marker.
 
 ## Chat streaming and composer
 
+- **Close the loop** (`chat.closeLoop`) is a palette action only during a
+  live client or internal call. It submits the captured transcript through
+  the existing bounded whole-call path, not an independent decision store.
+  The turn uses no screenshot or vault tools and leaves a pending screenshot
+  alone. It neither stops recording nor changes the primary shortcut. Tests:
+  `RTI/RenderTests/MeetingCloseReplayTests.swift`, `ChatRuntimeIntegrationTests.swift`.
 - `StreamCoalescer` (`RTI/Core/LLM/StreamCoalescer.swift`): `pending`
   text and the last flush time. Events: `append(_:now:)`, `flush(now:)`.
   Effects: write at most every 80 ms or at a paragraph break. The owner

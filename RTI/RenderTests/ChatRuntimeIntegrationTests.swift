@@ -196,6 +196,43 @@ final class ChatRuntimeIntegrationTests: XCTestCase {
         XCTAssertTrue(ChatProjectionMarkdown.renderSection(threads: projection.threads).joined(separator: "\n").contains(answer))
     }
 
+    func testMeetingCloseStaysInLiveWorkCallsAndLeavesPendingScreenshotAlone() async throws {
+        try RenderProofHarness.prepare()
+        MeetingContextStore.shared.resetAfterSession()
+        let session = SessionCoordinator.shared
+        let callTypes = CallTypeStore.inMemory(.client)
+        let calls = Counter()
+        let controller = makeController(callTypeStore: callTypes, stream: { messages, tools, _, _, onContent, _ in
+            calls.increment()
+            XCTAssertNil(tools)
+            XCTAssertFalse(messages.contains { $0.images?.isEmpty == false })
+            let input = messages.compactMap(\.content).joined(separator: "\n")
+            XCTAssertFalse(input.contains("pending screen marker"))
+            XCTAssertTrue(input.contains("Full meeting transcript"))
+            onContent("No remaining item.")
+            return LLMClient.StreamResult(toolCalls: [], finishReason: "stop", reasoningCharacters: 0)
+        })
+        XCTAssertFalse(controller.canCloseMeetingLoop)
+        controller.perform(actionID: AssistantAction.closeLoopID)
+        XCTAssertTrue(controller.entries.isEmpty)
+
+        session.beginTranscriptReplayForProof()
+        defer { session.endTranscriptReplayForProof(); controller.cancel() }
+        try await SplitWordTranscriptReplay.publish(in: session)
+        callTypes.active = .research
+        XCTAssertFalse(controller.canCloseMeetingLoop)
+        controller.perform(actionID: AssistantAction.closeLoopID)
+        XCTAssertTrue(controller.entries.isEmpty)
+
+        callTypes.active = .internal
+        XCTAssertTrue(controller.canCloseMeetingLoop)
+        controller.pendingScreenContext = "pending screen marker"
+        controller.perform(actionID: AssistantAction.closeLoopID)
+        _ = try await waitForStoredTurns(2)
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertEqual(controller.pendingScreenContext, "pending screen marker")
+    }
+
     // MARK: - Defect 1 & 6: per-attachment bytes
 
     func testScreenshotsOffExcludesFreshAndRetainedCaptureFromWireAndStorage() async throws {

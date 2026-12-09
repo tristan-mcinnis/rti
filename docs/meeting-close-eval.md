@@ -1,5 +1,7 @@
 # Close the loop: replay benchmark
 
+Result (2026-12-09): Ask passed 5, 7 and 5 of the 11 comparable cases; Recap passed 6, 4 and 6. Whole-call context with a single question passed 11, 11 and 10, but one reply invented a loose end. The same action with one grounding sentence passed all 33 development and 4 held-out cases with zero grounding flags. This is a synthetic evaluation, not a claim of perfect live accuracy. Use the palette's **Close the loop before hanging up** during a live client or team call.
+
 The goal is to get the one clarification worth making before leaving a client or team call. The offline replay drives the shipped Ask and Recap actions and exports the actual text messages before the provider boundary. It uses only invented sessions, no microphone, provider, external tools or real project data. The scorer compares the text prompts, not the app's streaming latency or a tool-enabled answer.
 
 ```sh
