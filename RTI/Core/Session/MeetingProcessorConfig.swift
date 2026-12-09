@@ -14,38 +14,42 @@ public enum MeetingProcessorConfig {
         home.appendingPathComponent("Documents/Work", isDirectory: true)
     }
 
-    /// The lanes whose `tasks/<lane>.md` the skill may commit, one entry each.
-    public static let taskLanes = ["inner-chapter", "harness", "personal", "finance"]
+    /// Where the OpenBoard command lives, spelled both ways a run may type
+    /// it: the full path the prompt gives, and the `~` form the skill's own
+    /// text uses. A permission rule matches only the typed text.
+    public static func openboardSpellings(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String] {
+        [home.appendingPathComponent(".local/bin/openboard").path, "~/.local/bin/openboard"]
+    }
+
+    /// What the run may do on the board: list the boards, search, add a card.
+    /// It is fed third-party speech, so it never edits, moves, closes,
+    /// archives or deletes a card and never makes a board or a label.
+    public static let openboardCommands = ["projects", "search *", "add *"]
 
     /// What the `/meeting` skill needs and nothing more: read tools, mkdir
-    /// under the work tree and ls, and the memory repo's add and fixed
-    /// commit per lane task file, pull and push. No scripts, no
-    /// cat or cp, no bare Write or Edit: file writes come from `acceptEdits`,
-    /// which covers the working directory and `--add-dir` only.
+    /// under the work tree and ls, and the three OpenBoard commands that put
+    /// a meeting's actions on the board. No git, no scripts, no cat or cp, no
+    /// bare Write or Edit: file writes come from `acceptEdits`, which covers
+    /// the working directory and `--add-dir` only.
     public static func allowedTools(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String] {
-        let memory = home.appendingPathComponent("memory").path
-        return [
+        [
             "Read", "Glob", "Grep",
             "Bash(mkdir -p \(home.appendingPathComponent("Documents/Work").path)/*)", "Bash(ls *)",
-        ] + taskLanes.flatMap { lane in
-            [
-                "Bash(git -C \(memory) add tasks/\(lane).md)",
-                "Bash(git -C \(memory) commit -m meeting-tasks -- tasks/\(lane).md)",
-            ]
-        } + [
-            "Bash(git -C \(memory) pull --rebase)",
-            "Bash(git -C \(memory) push)",
-        ]
+        ] + openboardSpellings(home: home).flatMap { board in
+            openboardCommands.map { "Bash(\(board) \($0))" }
+        }
     }
 
     /// The run's prompt. `auto_process_prompt` in the config replaces the
-    /// default; `{transcript}` and `{memory}` are filled in either way. The
-    /// unattended rules live in the skill (its "Unattended runs" section), so
-    /// the default only points there and hands over the exact git commands.
-    /// Permission rules match the typed command, so the run must type the
-    /// memory path exactly as `allowedTools` spells it; the skill cannot spell
-    /// it for this Mac, so the prompt does (2026-11-30: two runs left their
-    /// task lines uncommitted because they typed another spelling).
+    /// default; `{transcript}`, `{openboard}` and `{memory}` are filled in
+    /// either way. The unattended rules live in the skill (its "Unattended
+    /// runs" section), so the default only points there and hands over the
+    /// exact step-6 commands. Permission rules match the typed command, so the
+    /// run must type the OpenBoard path as `allowedTools` spells it; the skill
+    /// cannot spell it for this Mac, so the prompt does (2026-11-30: two runs
+    /// left their step-6 work undone because they typed another spelling).
+    /// Actions went to lane files in the memory repo until 2026-12-09; that
+    /// store is retired and the run no longer touches the repo.
     public static func prompt(
         transcriptPath: String,
         config: [String: Any],
@@ -54,6 +58,7 @@ public enum MeetingProcessorConfig {
         let template = config["auto_process_prompt"] as? String ?? defaultPrompt(home: home)
         return template
             .replacingOccurrences(of: "{transcript}", with: transcriptPath)
+            .replacingOccurrences(of: "{openboard}", with: openboardSpellings(home: home)[0])
             .replacingOccurrences(of: "{memory}", with: home.appendingPathComponent("memory").path)
     }
 
@@ -64,11 +69,11 @@ public enum MeetingProcessorConfig {
 
         This run is unattended: follow the skill's "Unattended runs" rules.
 
-        For step 6, run these git commands one at a time, typed exactly as written with <lane> replaced. No other git command is allowed in this run:
-        git -C {memory} add tasks/<lane>.md
-        git -C {memory} commit -m meeting-tasks -- tasks/<lane>.md
-        git -C {memory} pull --rebase
-        git -C {memory} push
+        For step 6, this run adds the OpenBoard cards itself. Type each command on one line, starting exactly as written. No other openboard command and no git command is allowed in this run:
+        {openboard} projects
+        {openboard} search '<words>'
+        {openboard} add KEY '<task>' --notes '<note path>' --status todo --label LABEL
+        Run projects once for the real board keys and labels. Search before each add: when a card for the same task is already there, add nothing and leave that card as it is. Put --due YYYY-MM-DD at the end only when a date was said. The title is a short task summary with no quoted speech, quote marks, apostrophes, $ or backticks. The notes hold only the note's path. If a command fails, go on: the note's Actions keep the task.
         """
     }
 
@@ -90,6 +95,12 @@ public enum MeetingProcessorConfig {
         "Bash(rm *)", "Bash(rmdir *)", "Bash(mv *)", "Bash(sed *)", "Bash(touch *)",
     ]
 
+    /// `--store <path>` opens any existing SQLite file and adds OpenBoard's
+    /// tables to it, even on `search`; the run keeps to the default store.
+    public static func openboardDenyRules(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String] {
+        openboardSpellings(home: home).map { "Bash(\($0) *--store*)" }
+    }
+
     /// Inline settings for the run: only the send-guard hook, no allow rules.
     public static func guardSettings(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
         let guardPath = home.appendingPathComponent("skills/_lib/guards/guard-send-gates.py").path
@@ -102,8 +113,8 @@ public enum MeetingProcessorConfig {
     /// working directory with no `.claude`), so the user's broad allow rules
     /// and MCP servers do not apply; only the send guard is added back.
     /// `auto_process_scoped_tools: true` also allows the scoped tool list
-    /// above, without prompts, and lets the run edit the memory repo.
-    /// Permissions are never skipped.
+    /// above, without prompts. The run gets no write access to the memory
+    /// repo. Permissions are never skipped.
     public static func permissionArguments(
         config: [String: Any],
         home: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -114,10 +125,9 @@ public enum MeetingProcessorConfig {
             "--strict-mcp-config",
             "--settings", guardSettings(home: home),
             "--disallowedTools",
-        ] + disallowedTools
+        ] + disallowedTools + openboardDenyRules(home: home)
         if (config["auto_process_scoped_tools"] as? Bool) ?? false {
             arguments += ["--allowedTools"] + allowedTools(home: home)
-            arguments += ["--add-dir", home.appendingPathComponent("memory").path]
         }
         for target in linkedWorkFolders(home: home) {
             arguments += ["--add-dir", target]

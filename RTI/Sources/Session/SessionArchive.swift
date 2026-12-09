@@ -464,8 +464,8 @@ enum SessionArchive {
     }
 
     /// Transcripts with a `/meeting` run still alive. A second run on the
-    /// same transcript would race the first on its note and on the memory
-    /// repo's commit and push.
+    /// same transcript would race the first on its note and add its
+    /// OpenBoard cards twice.
     private static let runningMeetingProcessors = OSAllocatedUnfairLock(initialState: Set<String>())
 
     @discardableResult
