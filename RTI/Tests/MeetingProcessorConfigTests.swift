@@ -31,11 +31,11 @@ final class MeetingProcessorConfigTests: XCTestCase {
 
         XCTAssertEqual(Array(arguments.prefix(2)), ["--permission-mode", "acceptEdits"])
         XCTAssertTrue(arguments.contains("--allowedTools"))
-        XCTAssertTrue(arguments.contains("Bash(git -C /Users/test/memory push)"))
-        XCTAssertTrue(arguments.contains("Bash(git -C /Users/test/memory add tasks/inner-chapter.md)"))
-        XCTAssertFalse(arguments.contains("Bash(git -C /Users/test/memory add tasks.md)"))
-        XCTAssertTrue(arguments.contains("Bash(git -C /Users/test/memory pull --rebase)"))
-        XCTAssertEqual(Array(arguments.suffix(2)), ["--add-dir", "/Users/test/memory"])
+        XCTAssertTrue(arguments.contains("Bash(/Users/test/.local/bin/openboard add *)"))
+        XCTAssertFalse(arguments.contains { $0.hasPrefix("Bash(git ") })
+        // The run writes no file in the memory repo any more, so it gets no
+        // write access there.
+        XCTAssertFalse(arguments.contains("/Users/test/memory"))
         XCTAssertFalse(
             MeetingProcessorConfig.permissionArguments(config: ["auto_process_scoped_tools": false], home: home)
                 .contains("--allowedTools")
@@ -85,48 +85,108 @@ final class MeetingProcessorConfigTests: XCTestCase {
             [
                 "Read", "Glob", "Grep",
                 "Bash(mkdir -p /Users/test/Documents/Work/*)", "Bash(ls *)",
-            ]
-            + ["inner-chapter", "harness", "personal", "finance"].flatMap { lane in
-                [
-                    "Bash(git -C /Users/test/memory add tasks/\(lane).md)",
-                    "Bash(git -C /Users/test/memory commit -m meeting-tasks -- tasks/\(lane).md)",
-                ]
-            }
-            + [
-                "Bash(git -C /Users/test/memory pull --rebase)",
-                "Bash(git -C /Users/test/memory push)",
+                "Bash(/Users/test/.local/bin/openboard projects)",
+                "Bash(/Users/test/.local/bin/openboard search *)",
+                "Bash(/Users/test/.local/bin/openboard add *)",
+                "Bash(~/.local/bin/openboard projects)",
+                "Bash(~/.local/bin/openboard search *)",
+                "Bash(~/.local/bin/openboard add *)",
             ]
         )
         XCTAssertFalse(tools.contains { $0.contains("python3") || $0.hasPrefix("Bash(cp") || $0.hasPrefix("Bash(cat") })
         XCTAssertFalse(tools.contains("Write") || tools.contains("Edit"))
     }
 
-    /// 2026-11-30: permission rules match the typed command, and two runs
-    /// typed the memory path in another spelling, so their commits waited for
-    /// an approval nobody could give. Every git line the prompt hands over must
-    /// be on the allow list, for every lane, exactly as typed.
-    func testPromptGitCommandsAreAllAllowed() {
+    /// Meeting actions go to OpenBoard, the one task store. The run used to
+    /// commit them to lane files under the memory repo's `tasks` folder, a
+    /// store that is retired: neither the prompt nor the allow list may name
+    /// it, the memory repo or git again.
+    func testPromptAndAllowListNameNoRetiredTaskStore() {
         let home = URL(fileURLWithPath: "/Users/test")
         let prompt = MeetingProcessorConfig.prompt(transcriptPath: "/t/x-transcript.txt", config: [:], home: home)
-        let tools = Set(MeetingProcessorConfig.allowedTools(home: home))
-        let gitLines = prompt.components(separatedBy: "\n").filter { $0.hasPrefix("git ") }
+        let texts = [prompt, MeetingProcessorConfig.defaultPrompt(home: home)]
+            + MeetingProcessorConfig.allowedTools(home: home)
 
-        XCTAssertEqual(gitLines.count, 4)
-        XCTAssertTrue(prompt.contains("/t/x-transcript.txt"))
-        XCTAssertFalse(prompt.contains("{memory}") || prompt.contains("{transcript}"))
-        for lane in MeetingProcessorConfig.taskLanes {
-            for line in gitLines {
-                let command = line.replacingOccurrences(of: "<lane>", with: lane)
-                XCTAssertTrue(tools.contains("Bash(\(command))"), "not allowed: \(command)")
+        for retired in ["memory/tasks", "tasks/", "/memory", "{memory}", "git -C", "meeting-tasks"] {
+            for text in texts {
+                XCTAssertFalse(text.contains(retired), "names the retired task store (\(retired)): \(text)")
             }
+        }
+        XCTAssertFalse(prompt.components(separatedBy: "\n").contains { $0.hasPrefix("git ") })
+        XCTAssertTrue(prompt.contains("/Users/test/.local/bin/openboard add "))
+    }
+
+    /// 2026-11-30: permission rules match the typed command, and two runs
+    /// typed a path in another spelling, so their step-6 commands waited for
+    /// an approval nobody could give. Every command line the prompt hands
+    /// over must be on the allow list as typed.
+    func testPromptOpenBoardCommandsAreAllAllowed() {
+        let home = URL(fileURLWithPath: "/Users/test")
+        let prompt = MeetingProcessorConfig.prompt(transcriptPath: "/t/x-transcript.txt", config: [:], home: home)
+        let tools = MeetingProcessorConfig.allowedTools(home: home)
+        let board = "/Users/test/.local/bin/openboard"
+        let commandLines = prompt.components(separatedBy: "\n").filter { $0.hasPrefix(board + " ") }
+
+        XCTAssertEqual(commandLines.count, 3)
+        XCTAssertTrue(prompt.contains("/t/x-transcript.txt"))
+        XCTAssertFalse(prompt.contains("{openboard}") || prompt.contains("{transcript}"))
+        for line in commandLines {
+            XCTAssertTrue(Self.isAllowed(line, by: tools), "not allowed: \(line)")
+        }
+        XCTAssertTrue(commandLines.contains { $0.hasPrefix(board + " add ") && $0.contains("--status todo") })
+        for typed in [
+            "\(board) add STACK 'Send the revised plan' --notes '/n/20261209-status-x.md' --status todo --label tristan",
+            "\(board) add IC 'Book the room' --notes '/n/a.md' --status todo --label agent --due 2026-12-15",
+            "\(board) search 'revised plan'",
+            "~/.local/bin/openboard add STACK 'Send the revised plan' --notes '/n/a.md' --status todo --label tristan",
+        ] {
+            XCTAssertTrue(Self.isAllowed(typed, by: tools), "not allowed: \(typed)")
         }
     }
 
-    func testCustomPromptStillGetsTheMemoryPath() {
+    /// The run is fed third-party speech: it may add a card, never change,
+    /// close or remove one, never make a board, and never reach the command
+    /// by a path the allow list does not spell.
+    func testRunCannotChangeOrRemoveCards() {
+        let tools = MeetingProcessorConfig.allowedTools(home: URL(fileURLWithPath: "/Users/test"))
+        let board = "/Users/test/.local/bin/openboard"
+
+        for typed in [
+            "\(board) edit STACK-1 --status done",
+            "\(board) done STACK-1",
+            "\(board) move STACK-1 Done",
+            "\(board) archive STACK-1",
+            "\(board) delete STACK-1 --yes",
+            "\(board) add-project 'New' --key NEW",
+            "\(board) add-label STACK x",
+            "\(board) projects --store /tmp/other.sqlite",
+            "\(board) mcp",
+            "openboard add STACK 'x'",
+            "/tmp/openboard add STACK 'x'",
+        ] {
+            XCTAssertFalse(Self.isAllowed(typed, by: tools), "allowed: \(typed)")
+        }
+    }
+
+    /// Claude Code's Bash rule match, as far as these rules use it: a rule
+    /// that ends in ` *` allows a command typed with that prefix, any other
+    /// rule only the whole command.
+    private static func isAllowed(_ command: String, by tools: [String]) -> Bool {
+        tools.contains { rule in
+            guard rule.hasPrefix("Bash("), rule.hasSuffix(")") else { return false }
+            let pattern = String(rule.dropFirst(5).dropLast())
+            if pattern.hasSuffix(" *") {
+                return command.hasPrefix(String(pattern.dropLast()))
+            }
+            return command == pattern
+        }
+    }
+
+    func testCustomPromptGetsTheTranscriptBoardAndMemoryPaths() {
         let home = URL(fileURLWithPath: "/Users/test")
         let prompt = MeetingProcessorConfig.prompt(
-            transcriptPath: "/t/x.txt", config: ["auto_process_prompt": "{transcript} | {memory}"], home: home)
-        XCTAssertEqual(prompt, "/t/x.txt | /Users/test/memory")
+            transcriptPath: "/t/x.txt", config: ["auto_process_prompt": "{transcript} | {openboard} | {memory}"], home: home)
+        XCTAssertEqual(prompt, "/t/x.txt | /Users/test/.local/bin/openboard | /Users/test/memory")
     }
 
     /// 2026-11-20: a client folder and the meetings inbox link into a synced
