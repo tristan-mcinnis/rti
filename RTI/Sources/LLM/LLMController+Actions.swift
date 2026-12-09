@@ -297,8 +297,11 @@ extension LLMController {
 
     private func sendMeetingClose() {
         guard canCloseMeetingLoop, hasLiveTranscriptForRecap() else { return }
-        performSend(userInput: "What do we still need to settle before we hang up?",
-                    action: "Close the loop", fullTranscript: true, includeScreenContext: false,
+        let question = """
+        What do we still need to settle before we hang up?
+        If the captured call leaves nothing material open, say so; never infer an agreement, owner or date.
+        """
+        performSend(userInput: question, action: "Close the loop", fullTranscript: true, includeScreenContext: false,
                     toolPolicy: ChatToolPolicy(allowsExternalRetrieval: false, allowsScreenTools: false))
     }
 
