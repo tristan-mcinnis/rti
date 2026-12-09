@@ -168,6 +168,46 @@ final class MeetingProcessorConfigTests: XCTestCase {
         }
     }
 
+    /// 2026-12-09 review: `--store <path>` opens any existing SQLite file
+    /// and adds OpenBoard's tables to it, even on `search`. The allow rules
+    /// end in ` *`, so the run could rewrite another app's database outside
+    /// its folders. A deny rule must catch the flag in both spellings, and
+    /// only there.
+    func testRunCannotPointTheBoardAtAnotherStore() {
+        let home = URL(fileURLWithPath: "/Users/test")
+        let arguments = MeetingProcessorConfig.permissionArguments(config: ["auto_process_scoped_tools": true], home: home)
+        guard let start = arguments.firstIndex(of: "--disallowedTools") else { return XCTFail("no deny list") }
+        let denies = Array(arguments[(start + 1)...].prefix { !$0.hasPrefix("--") })
+        let board = "/Users/test/.local/bin/openboard"
+
+        for typed in [
+            "\(board) search 'x' --store /Users/test/Library/other.sqlite",
+            "\(board) add STACK 'x' --notes '/n/a.md' --store /tmp/o.sqlite --status todo",
+            "~/.local/bin/openboard search x --store /tmp/o.sqlite",
+            "~/.local/bin/openboard add STACK 'x' --store /tmp/o.sqlite",
+        ] {
+            XCTAssertTrue(Self.isDenied(typed, by: denies), "not denied: \(typed)")
+        }
+        for typed in [
+            "\(board) add STACK 'Send the revised plan' --notes '/n/a.md' --status todo --label tristan",
+            "\(board) search 'revised plan'",
+            "\(board) projects",
+        ] {
+            XCTAssertFalse(Self.isDenied(typed, by: denies), "denied: \(typed)")
+        }
+    }
+
+    /// A Bash deny rule as a glob over the whole typed command: `*` matches
+    /// any text.
+    private static func isDenied(_ command: String, by rules: [String]) -> Bool {
+        rules.contains { rule in
+            guard rule.hasPrefix("Bash("), rule.hasSuffix(")") else { return false }
+            let parts = String(rule.dropFirst(5).dropLast()).components(separatedBy: "*")
+                .map { NSRegularExpression.escapedPattern(for: $0) }
+            return command.range(of: "^" + parts.joined(separator: ".*") + "$", options: .regularExpression) != nil
+        }
+    }
+
     /// Claude Code's Bash rule match, as far as these rules use it: a rule
     /// that ends in ` *` allows a command typed with that prefix, any other
     /// rule only the whole command.

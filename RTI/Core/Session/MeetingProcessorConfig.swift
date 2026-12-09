@@ -95,6 +95,12 @@ public enum MeetingProcessorConfig {
         "Bash(rm *)", "Bash(rmdir *)", "Bash(mv *)", "Bash(sed *)", "Bash(touch *)",
     ]
 
+    /// `--store <path>` opens any existing SQLite file and adds OpenBoard's
+    /// tables to it, even on `search`; the run keeps to the default store.
+    public static func openboardDenyRules(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String] {
+        openboardSpellings(home: home).map { "Bash(\($0) *--store*)" }
+    }
+
     /// Inline settings for the run: only the send-guard hook, no allow rules.
     public static func guardSettings(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
         let guardPath = home.appendingPathComponent("skills/_lib/guards/guard-send-gates.py").path
@@ -119,7 +125,7 @@ public enum MeetingProcessorConfig {
             "--strict-mcp-config",
             "--settings", guardSettings(home: home),
             "--disallowedTools",
-        ] + disallowedTools
+        ] + disallowedTools + openboardDenyRules(home: home)
         if (config["auto_process_scoped_tools"] as? Bool) ?? false {
             arguments += ["--allowedTools"] + allowedTools(home: home)
         }
