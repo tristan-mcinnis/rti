@@ -314,6 +314,7 @@ enum CommandBuilder {
                 title: action.paletteTitle,
                 subtitle: action.hotkey?.display,
                 keywords: action.keywords,
+                isAvailable: { action.id != AssistantAction.closeLoopID || llm.canCloseMeetingLoop },
                 perform: { llm.perform(actionID: action.id) },
                 hotkeyKeyCode: action.hotkey.flatMap { carbonKeyCode(for: $0.key) },
                 hotkeyModifiers: action.hotkey.map { carbonModifiers($0.modifiers) },

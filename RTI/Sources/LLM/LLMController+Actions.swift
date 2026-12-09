@@ -21,6 +21,7 @@ extension LLMController {
         case "answerLatest": sendAnswerLatest()
         case "quickRecap": sendQuickRecap()
         case "recap": sendRecap()
+        case AssistantAction.closeLoopID: sendMeetingClose()
         case "sayNext": sendSaySomething()
         case "followups": sendFollowupQuestions()
         default: break
@@ -288,6 +289,17 @@ extension LLMController {
     func sendRecap(depth: RecapDepth? = nil) {
         guard hasLiveTranscriptForRecap() else { return }
         performSend(userInput: PromptStore.shared.recap(depth ?? recapDepth), action: "Recap", fullTranscript: true)
+    }
+
+    var canCloseMeetingLoop: Bool {
+        SessionCoordinator.shared.isRunning && (callTypeStore.active == .client || callTypeStore.active == .internal)
+    }
+
+    private func sendMeetingClose() {
+        guard canCloseMeetingLoop, hasLiveTranscriptForRecap() else { return }
+        performSend(userInput: "What do we still need to settle before we hang up?",
+                    action: "Close the loop", fullTranscript: true, includeScreenContext: false,
+                    toolPolicy: ChatToolPolicy(allowsExternalRetrieval: false, allowsScreenTools: false))
     }
 
     /// Quick recap: the last five minutes, one or two bullets — the "catch me

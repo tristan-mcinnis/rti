@@ -25,13 +25,14 @@ extension LLMController {
         retrievalSeconds: Double? = nil,
         enqueuedAt: Date? = nil,
         consumedDatedSources: [ReferencedDocument] = [],
+        includeScreenContext: Bool = true,
         toolPolicy: ChatToolPolicy = ChatToolPolicy(allowsExternalRetrieval: true),
         decision: ContextDecision? = nil,
         retrievalStatus: VaultRetrieval.Status? = nil
     ) {
         guard !streaming else { return refuseBusySend() }
         let access = ScreenshotPolicy.shared
-        let acceptsScreens = access.allows(.manual)
+        let acceptsScreens = includeScreenContext && access.allows(.manual)
         let referencedDocuments = acceptsScreens ? referencedDocuments : referencedDocuments.filter { $0.payload?.archiveKind != .screenshot }
         let sourcePayloads = acceptsScreens ? sourcePayloads : sourcePayloads.filter { $0.archiveKind != .screenshot }
         let attachments = acceptsScreens ? attachments : attachments.filter { $0.kind != .screen }

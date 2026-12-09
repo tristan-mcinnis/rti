@@ -79,6 +79,7 @@ public struct AssistantAction: Identifiable, Sendable {
 
 public extension AssistantAction {
     private static let cmdOpt: ActionHotkey.Modifiers = [.command, .option]
+    static let closeLoopID = "closeLoop"
 
     /// The catalogue, in ✦-menu display order. Every surface derives from this.
     static let all: [AssistantAction] = [
@@ -144,6 +145,12 @@ public extension AssistantAction {
             symbol: "arrow.clockwise",
             keywords: ["summary", "review", "depth", "length"],
             hotkey: ActionHotkey(key: "R", modifiers: cmdOpt)
+        ),
+        AssistantAction(
+            id: closeLoopID, label: "Close the loop",
+            paletteTitle: "Close the loop before hanging up",
+            symbol: "checkmark.bubble", keywords: ["wrap", "open", "decision", "owner", "下线", "决定"],
+            primaryEligible: false
         ),
     ]
 
