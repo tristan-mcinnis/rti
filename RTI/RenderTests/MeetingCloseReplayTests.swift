@@ -52,6 +52,7 @@ final class MeetingCloseReplayTests: RenderProofTestCase {
         let development = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Tests/Fixtures/MeetingClose/development.json")
         let holdout = environment["RTI_CLOSE_REPLAY_FIXTURE"].map { URL(fileURLWithPath: $0) }
+        let candidateAction = environment["RTI_CLOSE_REPLAY_ACTION"]
         let cases = try JSONDecoder().decode([Scenario].self, from: Data(contentsOf: holdout ?? development))
         if holdout == nil {
             XCTAssertEqual(cases.count, 12)
@@ -73,10 +74,10 @@ final class MeetingCloseReplayTests: RenderProofTestCase {
             session.seedForRenderProof(entries: scenario.turns.map(\.entry), interim: nil, phase: .recording,
                                        startedAt: Date().addingTimeInterval(Double(-last.minute * 60)))
             for arm in ["ask", "recap"] {
-                let messages = try await request(for: scenario, arm: arm)
+                let messages = try await request(for: scenario, arm: arm, candidateAction: candidateAction)
                 let text = messages.compactMap(\.content).joined(separator: "\n")
                 XCTAssertTrue(text.contains(last.text), "\(scenario.id) \(arm) lost even the last captured line")
-                if arm == "recap" {
+                if arm == "recap" || candidateAction != nil {
                     XCTAssertTrue(text.contains(first.text), "\(scenario.id) Recap must be a whole-call reference")
                 }
                 XCTAssertFalse(text.contains(scenario.check), "Do not leak the judge's answer key")
@@ -90,7 +91,7 @@ final class MeetingCloseReplayTests: RenderProofTestCase {
         }
     }
 
-    private func request(for scenario: Scenario, arm: String) async throws -> [LLMMessage] {
+    private func request(for scenario: Scenario, arm: String, candidateAction: String?) async throws -> [LLMMessage] {
         let callType = try XCTUnwrap(CallType(rawValue: scenario.callType))
         XCTAssertTrue(callType == .client || callType == .internal)
         let recorder = RequestRecorder()
@@ -114,10 +115,11 @@ final class MeetingCloseReplayTests: RenderProofTestCase {
             callTypeStore: .inMemory(callType), turnLogger: { _ in }, ambientScreenProvider: { nil }
         )
         defer { controller.cancel() }
-        if arm == "ask" {
+        if arm == "ask", candidateAction == nil {
             controller.sendAskAnything(scenario.question)
         } else {
-            controller.perform(actionID: "recap")
+            let action = try XCTUnwrap(arm == "ask" ? candidateAction : "recap")
+            controller.perform(actionID: action)
         }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while !controller.lastTurnCompleted, ContinuousClock.now < deadline {
