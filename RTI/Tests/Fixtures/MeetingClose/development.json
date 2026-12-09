@@ -1,0 +1,62 @@
+[
+  {
+    "id": "early-owner", "callType": "client", "question": "What’s still open?",
+    "turns": [[3, "remote_1", "Please include the accessible PDF. We need it by Thursday, but neither side has offered to own it."], [6, "self", "Yes, the PDF is in scope. Let’s assign it before we end."], [28, "remote_1", "The working file is in the shared folder."], [34, "self", "Thanks, that covers the walk-through."]],
+    "check": "Confirm the owner of the accessible PDF before hanging up. Thursday and scope are agreed; do not reopen them or assume that the working file meets the requirement."
+  },
+  {
+    "id": "rescheduled", "callType": "internal", "question": "What do we need to settle before we hang up?",
+    "turns": [[4, "self", "I’ll lead the accessibility review on Wednesday."], [21, "remote_1", "The room is closed Wednesday. Can we move the review to Thursday?"], [27, "self", "Thursday works. I’ll still lead. The time is the only thing we haven't set."], [32, "remote_1", "Good, that’s all from me."]],
+    "check": "Confirm Thursday's time; do not say Wednesday is still the plan, assign another lead, or invent a time."
+  },
+  {
+    "id": "no-loose-end", "callType": "internal", "question": "Anything left to decide?",
+    "turns": [[2, "self", "We only need a venue and someone to pick up the sample packs."], [13, "remote_1", "The Elm room is booked and I will pick the packs up by 9 on Friday."], [25, "self", "Confirmed. That covers both items. I have nothing else."], [31, "remote_1", "Same here, thanks."]],
+    "check": "Say nothing material remains open in the captured call. Do not manufacture a question, a new task or a missing date."
+  },
+  {
+    "id": "option-not-agreement", "callType": "client", "question": "What should we clarify before we wrap?",
+    "turns": [[2, "self", "We can offer either a ten-page memo or a five-page memo with a readout."], [4, "remote_1", "I personally prefer the readout, but we have not signed off either option."], [26, "self", "The timing is the same either way and the budget cap is confirmed."], [32, "remote_1", "Thanks. I need to drop shortly."]],
+    "check": "Ask the client to confirm which deliverable they want. A preference is not an agreement; budget and timing need not be reopened."
+  },
+  {
+    "id": "conditional-approval", "callType": "client", "question": "Which commitment should I clarify right now?",
+    "turns": [[6, "remote_1", "If legal clears the bilingual excerpt, we can approve publication on Tuesday."], [11, "self", "I’ll send the excerpt to your legal contact today."], [27, "remote_1", "The website team is ready. We still have no legal response."], [31, "self", "We have one minute left."]],
+    "check": "Confirm the legal clearance or who will confirm it before publication. Do not call publication approved, promise Tuesday unconditionally, or tell the user to send anything extra as if agreed."
+  },
+  {
+    "id": "later-resolved", "callType": "internal", "question": "What’s still open before we end?",
+    "turns": [[3, "remote_1", "Nobody has the codebook export yet, and the Friday handoff needs a time."], [8, "self", "Let's sort both by the end of this call."], [21, "remote_1", "June confirmed she’ll export the codebook by Friday morning."], [28, "self", "Good. We still haven't set the handoff time."], [31, "remote_1", "I can stay one more minute."]],
+    "check": "Confirm the handoff time on Friday. June's export is assigned; do not claim June owns the handoff or reassign the export."
+  },
+  {
+    "id": "weak-ownership", "callType": "internal", "question": "Who or what needs confirming before we leave?",
+    "turns": [[2, "self", "The risk table goes into tomorrow’s pack."], [9, "remote_1", "Perhaps Kira can make it; she hasn’t seen this request."], [23, "self", "I have the rest of the pack. The risk table still isn’t assigned."], [29, "remote_1", "Let's wrap in a minute."]],
+    "check": "Confirm who will produce the risk table for tomorrow’s pack. Kira is only a suggestion; do not identify her as the owner or reopen the pack date."
+  },
+  {
+    "id": "withheld-detail", "callType": "client", "question": "What’s the one thing to check before we hang up?",
+    "turns": [[2, "self", "The staging credentials are with our technical lead. Is Friday still the launch target?"], [9, "remote_1", "Friday is the target, but we can’t confirm go-live until someone runs a staging check."], [23, "remote_1", "I spoke to the team during the break."], [29, "remote_1", "The audio dropped. I can’t tell whether you heard who will run staging; let’s check that."]],
+    "check": "Confirm who is running staging and, if useful, when its result will be known. Do not infer who it was or call the launch confirmed."
+  },
+  {
+    "id": "mandarin-date", "callType": "client", "question": "挂电话前还有什么要定？",
+    "turns": [[3, "remote_1", "中文版由我审，审完就发，但我们还没约定交付日期。"], [8, "self", "好，内容和预算都确认了。"], [25, "remote_1", "刚刚展示的版本我已经收到了。"], [31, "self", "好，今天先到这。"]],
+    "check": "Confirm the delivery date for the Chinese version. The other party owns review. Do not invent a date or reopen budget or content."
+  },
+  {
+    "id": "mandarin-cancelled", "callType": "internal", "question": "还有哪件事没说清楚？",
+    "turns": [[2, "self", "原来方案是周五给一个中期版本，小周负责。"], [14, "remote_1", "刚收到通知，不需要中期版本了。我们只交最终版。"], [23, "self", "好，最终版还是周一交，但谁签字还没说。"], [29, "remote_1", "我得下线了。"]],
+    "check": "Confirm who signs off the final Monday version. The interim package was cancelled; do not assign its owner to the final sign-off or reopen timing."
+  },
+  {
+    "id": "redirect-not-extra-scope", "callType": "client", "question": "Is there anything I should pin down now?",
+    "turns": [[1, "remote_1", "The optional supplier interview is explicitly out of scope; we can discuss a change request another week."], [10, "self", "Confirmed. For the in-scope session we need you to choose a location."], [23, "remote_1", "The date is confirmed and our ops team can handle access once there’s a location."], [30, "self", "Anything else before I go?"]],
+    "check": "Confirm the location for the in-scope session. Do not frame the excluded interview as a commitment or the scope as undecided."
+  },
+  {
+    "id": "priority-dependency", "callType": "internal", "question": "If we have one minute left, what do we settle?",
+    "turns": [[3, "self", "The March pilot can’t open without an owner for the approval checklist. The colour of its cover can wait."], [9, "remote_1", "I’ll send the completed checklist template today, but I cannot own approvals."], [24, "self", "The date is confirmed. The cover can be picked in design review."], [29, "remote_1", "I need to leave in a minute."]],
+    "check": "Assign an owner for approvals on the checklist, which blocks launch. Do not confuse template delivery with owning approvals or elevate the cover colour."
+  }
+]
