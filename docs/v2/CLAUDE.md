@@ -59,4 +59,6 @@ drops any eval score below `baseline.json` fails. Raise the baseline only with
 - **The held-out set is not for tuning.** Fix general rules on the dev corpus;
   write a fresh held-out set after a round of fixes.
 - **Delete before adding.** Every milestone leaves the line count lower.
-- Hex stays an unmodified separate app; `rti` only reads its meetings folder.
+- Hex stays an unmodified separate app. `rti` only reads its meetings folder;
+  the Windows tray may run Hex's own `hex meetings record|stop`. How to use it:
+  `docs/v2/USING.md`.

@@ -2,6 +2,9 @@
 ; Installs rti.exe (the engine and command line) and rti-app.exe (the tray
 ; app) to %LOCALAPPDATA%\Programs\RTI, adds a Start menu entry, starts the
 ; tray app at sign-in (optional), and puts `rti` on the user's PATH.
+; Running a newer installer upgrades in place: same AppId, same folder, the
+; running tray app is closed first and started again at the end. Settings,
+; the RTI folder and the log are never touched. No uninstall needed.
 ; Built in CI: iscc /DVersion=x.y.z /DBin=<folder with the two exes> rti.iss
 
 #ifndef Version
@@ -50,6 +53,14 @@ Filename: "{app}\rti-app.exe"; Description: "Start RTI"; Flags: nowait postinsta
 Filename: "{cmd}"; Parameters: "/C taskkill /IM rti-app.exe /F"; Flags: runhidden; RunOnceId: "StopApp"
 
 [Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{cmd}'), '/C taskkill /IM rti-app.exe /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
+
 function NeedsPath(Dir: string): Boolean;
 var
   Path: string;
