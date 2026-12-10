@@ -5,10 +5,12 @@
 ; Running a newer installer upgrades in place: same AppId, same folder, the
 ; running tray app is closed first and started again at the end. Settings,
 ; the RTI folder and the log are never touched. No uninstall needed.
+; The tray app is drawn with Rune, Hex's UI toolkit (engine/app). Its notices
+; ship beside it as THIRD_PARTY_NOTICES.md.
 ; Built in CI: iscc /DVersion=x.y.z /DBin=<folder with the two exes> rti.iss
 
 #ifndef Version
-  #define Version "0.1.0"
+  #define Version "0.2.0"
 #endif
 #ifndef Bin
   #define Bin "..\..\engine\target\release"
@@ -35,6 +37,8 @@ CloseApplications=yes
 [Files]
 Source: "{#Bin}\rti.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Bin}\rti-app.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Tasks]
 Name: "startup"; Description: "Start RTI when I sign in"

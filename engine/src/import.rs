@@ -16,6 +16,9 @@ pub struct SyncReport {
     pub created: usize,
     pub updated: usize,
     pub unchanged: usize,
+    /// Hex meetings still recording or transcribing: they import once Hex
+    /// finishes them, so they are not failures.
+    pub recording: usize,
     pub skipped: Vec<String>,
 }
 
@@ -46,19 +49,24 @@ pub fn read_hex(dir: &Path) -> Result<Imported, String> {
     read_hex_as(dir, false)
 }
 
-/// The Hex meeting recording now, if any: its rolling transcript so far.
-pub fn read_hex_live(hex_dirs: &[PathBuf]) -> Result<Imported, String> {
-    let mut live: Vec<(i64, PathBuf)> = Vec::new();
+/// The Hex meeting recording now, if any: its folder and manifest.
+pub fn live_dir(hex_dirs: &[PathBuf]) -> Option<(PathBuf, Value)> {
+    let mut live: Vec<(i64, PathBuf, Value)> = Vec::new();
     for d in hex_dirs {
         for m in subdirs(d) {
             let Some(v) = read_json(&m.join("manifest.json")) else { continue };
             if matches!(v["status"].as_str(), Some("recording" | "starting" | "transcribing")) {
-                live.push((v["created_at_ms"].as_i64().unwrap_or(0), m));
+                live.push((v["created_at_ms"].as_i64().unwrap_or(0), m, v));
             }
         }
     }
-    live.sort();
-    let (_, dir) = live.pop().ok_or("no Hex meeting is recording")?;
+    live.sort_by_key(|x| x.0);
+    live.pop().map(|(_, dir, v)| (dir, v))
+}
+
+/// The Hex meeting recording now, if any: its rolling transcript so far.
+pub fn read_hex_live(hex_dirs: &[PathBuf]) -> Result<Imported, String> {
+    let (dir, _) = live_dir(hex_dirs).ok_or("no Hex meeting is recording")?;
     read_hex_as(&dir, true)
 }
 
@@ -255,10 +263,23 @@ fn subdirs(dir: &Path) -> Vec<PathBuf> {
 
 pub fn sync(meetings_dir: &Path, hex_dirs: &[PathBuf], rti_dirs: &[PathBuf], dry_run: bool) -> SyncReport {
     let mut report = SyncReport::default();
+    let links = crate::links::load(meetings_dir);
     let sources = hex_dirs.iter().flat_map(|d| subdirs(d).into_iter().map(|p| (p, true)))
         .chain(rti_dirs.iter().flat_map(|d| subdirs(d).into_iter().map(|p| (p, false))));
     for (dir, hex) in sources {
         let read = if hex { read_hex(&dir) } else { read_rti_session(&dir) };
+        if let Err(e) = &read {
+            if matches!(e.as_str(), "status recording" | "status starting" | "status transcribing") {
+                report.recording += 1;
+                continue;
+            }
+        }
+        let read = read.map(|mut m| {
+            if let Some(p) = m.source.strip_prefix("hex:").and_then(|id| links.get(id)) {
+                m.project = Some(p.clone());
+            }
+            m
+        });
         match read.and_then(|m| write(meetings_dir, &m, dry_run)) {
             Ok("created") => report.created += 1,
             Ok("updated") => report.updated += 1,
@@ -325,6 +346,8 @@ mod tests {
         assert_eq!(m.source, "hex:2");
         assert_eq!(m.lines, vec![(1000, "Them".to_string(), "你好".to_string())]);
         assert!(read_hex(&live).is_err(), "sync never imports a meeting still recording");
+        let r = sync(&root.join("out"), &[root.join("hex")], &[], true);
+        assert_eq!(r.recording, 1, "a recording meeting is counted, not skipped: {:?}", r.skipped);
     }
 
     #[test]

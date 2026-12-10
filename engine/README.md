@@ -44,6 +44,8 @@ checked again.
   meetings/**/<meeting>/
       meeting.md               front matter: id, title, kind, started, duration_min, attendees, project?, speakers?
       transcript.md            lines: [mm:ss] Label: text, or [mm:ss] Label (0.62): text with confidence
+  meetings/links.json          meetings linked by hand: {"<hex meeting id>": "<project id>"} (`rti link`,
+                               the app's project picker); it beats the scored guess, live and on import
 ```
 
 `work_roots` defaults to `<root>/work`, else `~/Documents/Work`, read in

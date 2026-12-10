@@ -45,11 +45,13 @@ What remains, and why each part exists:
   eval and the log. One binary keeps the logic identical on both platforms.
 - **Plain files are the record; `rti.db` is a rebuildable index.** People and
   agents can read and edit the files. The index builds itself on first use.
-- **Two thin native shells, about 400 lines each:** `RTI v2.app` (Swift,
-  menubar) and `rti-app.exe` (Win32, tray). Each has a hotkey that asks, a
-  hotkey for research, a sync timer, "open folder" and "open log". Both call
-  `rti` for everything and keep no state. A cross-platform UI toolkit would
-  replace 800 simple lines with a framework and its event-loop workarounds.
+- **Two thin native shells:** `RTI v2.app` (Swift, menubar) and `rti-app.exe`
+  (tray and one window). Each has a hotkey that asks, a hotkey for research,
+  a sync timer, "open folder" and "open log". Both call `rti` for everything
+  and keep no state. On 2026-12-10 the owner asked for the Windows app to look
+  exactly like Hex, so `rti-app.exe` moved from plain Win32 to Rune, the MIT
+  toolkit Hex is drawn with, at Hex's pinned rev, reusing Hex's theme, metrics
+  and layout code (`engine/app/`).
 - **One log per platform.** The engine logs every command, and the apps log
   start, hotkeys and sync to the same file:
 

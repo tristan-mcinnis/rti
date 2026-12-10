@@ -24,6 +24,11 @@ jobs:
       - name: Build
         working-directory: engine
         run: cargo build --release --locked
+      - name: Build the app
+        working-directory: engine/app
+        run: |
+          cargo build --release --locked
+          Copy-Item target/release/rti-app.exe ../target/release/rti-app.exe
       - name: Installer
         shell: pwsh
         run: |

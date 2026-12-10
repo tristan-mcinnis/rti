@@ -1,0 +1,592 @@
+{
+ "meetings": [
+  {
+   "duration_min": 60,
+   "id": "2026-11-12-1900-shanghai-group-2",
+   "kind": "research",
+   "project": {
+    "id": "oat-drink-ua",
+    "name": "Oat drink U&A"
+   },
+   "started": "2026-11-12T19:00:00+08:00",
+   "title": "上海 第2组 燕麦饮 座谈会"
+  },
+  {
+   "duration_min": 15,
+   "id": "2026-11-09-2000-call-with-mum",
+   "kind": "personal",
+   "project": null,
+   "started": "2026-11-09T20:00:00+08:00",
+   "title": "Call with Mum"
+  },
+  {
+   "duration_min": 30,
+   "id": "2026-11-08-1400-studio-weekly",
+   "kind": "internal",
+   "project": null,
+   "started": "2026-11-08T14:00:00+08:00",
+   "title": "Studio weekly"
+  },
+  {
+   "duration_min": 40,
+   "id": "2026-11-07-0930-northwind-app-review",
+   "kind": "client",
+   "project": {
+    "id": "bank-app-ux",
+    "name": "Bank app UX review"
+   },
+   "started": "2026-11-07T09:30:00+08:00",
+   "title": "Northwind app review"
+  },
+  {
+   "duration_min": 30,
+   "id": "2026-11-06-1100-tea-questionnaire",
+   "kind": "client",
+   "project": {
+    "id": "tea-concept-test",
+    "name": "Tea concept test"
+   },
+   "started": "2026-11-06T11:00:00+08:00",
+   "title": "Lumo tea concept: questionnaire review"
+  },
+  {
+   "duration_min": 20,
+   "id": "2026-11-05-1530-weekly-check-in",
+   "kind": "client",
+   "project": {
+    "id": "oat-drink-ua",
+    "name": "Oat drink U&A"
+   },
+   "started": "2026-11-05T15:30:00+08:00",
+   "title": "Weekly check-in"
+  },
+  {
+   "duration_min": 45,
+   "id": "2026-10-28-1000-lumo-kickoff",
+   "kind": "client",
+   "project": {
+    "id": "oat-drink-ua",
+    "name": "Oat drink U&A"
+   },
+   "started": "2026-10-28T10:00:00+08:00",
+   "title": "Lumo kickoff: oat drink study"
+  }
+ ],
+ "projects": [
+  {
+   "client": "Lumo Foods",
+   "guide": true,
+   "id": "oat-drink-ua",
+   "name": "Oat drink U&A"
+  },
+  {
+   "client": "Northwind Bank",
+   "guide": false,
+   "id": "bank-app-ux",
+   "name": "Bank app UX review"
+  },
+  {
+   "client": "Lumo Foods",
+   "guide": false,
+   "id": "tea-concept-test",
+   "name": "Tea concept test"
+  }
+ ],
+ "recording": {
+  "elapsed_ms": 1804000,
+  "guide": true,
+  "id": "2026-12-10-1458-hex-7smoke",
+  "lines": [
+   [
+    2000,
+    "Them",
+    "喂，大家能听到吗？我们休息好了，继续啊。"
+   ],
+   [
+    8000,
+    "Them",
+    "能听到。"
+   ],
+   [
+    12000,
+    "Them",
+    "可以可以。"
+   ],
+   [
+    16000,
+    "Me",
+    "Room audio is back, I can hear them now."
+   ],
+   [
+    24000,
+    "Them",
+    "茶水还要吗？那边还有。"
+   ],
+   [
+    31000,
+    "Them",
+    "不用了，谢谢。"
+   ],
+   [
+    42000,
+    "Them",
+    "录音已经开着了，大家不用管它。"
+   ],
+   [
+    50000,
+    "Them",
+    "好的。"
+   ],
+   [
+    65000,
+    "Them",
+    "那个空调有点冷，能调高一点吗？"
+   ],
+   [
+    73000,
+    "Them",
+    "我去调一下，稍等。"
+   ],
+   [
+    100000,
+    "Them",
+    "好了，我们开始下一部分。"
+   ],
+   [
+    120000,
+    "Them",
+    "能说说你们平常工作日早上是怎么过的吗？"
+   ],
+   [
+    128000,
+    "Them",
+    "我一般七点起床，洗漱完就赶地铁，早饭基本在路上解决。"
+   ],
+   [
+    142000,
+    "Them",
+    "我也差不多，早上时间特别紧，能拿着走的东西最好。"
+   ],
+   [
+    156000,
+    "Them",
+    "我是在家吃，但是也就五分钟，喝一盒燕麦奶加个面包。"
+   ],
+   [
+    170000,
+    "Them",
+    "有孩子的话更乱，先弄孩子的早饭，自己的随便对付一下。"
+   ],
+   [
+    185000,
+    "Them",
+    "那你们早上喝的东西一般在哪里买？"
+   ],
+   [
+    192000,
+    "Them",
+    "便利店，地铁口那家。"
+   ],
+   [
+    200000,
+    "Them",
+    "我都是网上一次买一箱，放家里。"
+   ],
+   [
+    214000,
+    "Them",
+    "我在公司楼下的咖啡店买，有时候买燕麦拿铁。"
+   ],
+   [
+    230000,
+    "Them",
+    "对我来说就是图个省事，不用想，拿了就走。"
+   ],
+   [
+    245000,
+    "Them",
+    "我也是图个省事，早上脑子是空的，不想做选择。"
+   ],
+   [
+    260000,
+    "Them",
+    "为什么省事对你这么重要？"
+   ],
+   [
+    268000,
+    "Them",
+    "因为早上每一分钟都很宝贵，多睡五分钟比什么都强。"
+   ],
+   [
+    285000,
+    "Them",
+    "而且我不想在早上为吃什么纠结，纠结完就迟到了。"
+   ],
+   [
+    305000,
+    "Them",
+    "你们会不会早上什么都不吃？"
+   ],
+   [
+    312000,
+    "Them",
+    "会，一周有两三天是空腹上班的。"
+   ],
+   [
+    325000,
+    "Them",
+    "我不吃早饭会胃疼，所以至少要喝点东西。"
+   ],
+   [
+    340000,
+    "Them",
+    "我觉得喝的比吃的方便，喝完盒子一扔就行。"
+   ],
+   [
+    360000,
+    "Them",
+    "有时候在地铁上喝，人太多了，盖子要好拧才行。"
+   ],
+   [
+    378000,
+    "Them",
+    "有些盖子特别难拧，赶时间的时候很烦。"
+   ],
+   [
+    395000,
+    "Them",
+    "我上次拧了半天没拧开，最后放包里了。"
+   ],
+   [
+    415000,
+    "Them",
+    "那除了方便，还有什么？"
+   ],
+   [
+    425000,
+    "Them",
+    "要有饱腹感，不然十点就饿了。"
+   ],
+   [
+    440000,
+    "Them",
+    "我比较在意热量，早上不想喝太多糖。"
+   ],
+   [
+    460000,
+    "Them",
+    "我同意，糖太多下午会犯困。"
+   ],
+   [
+    480000,
+    "Them",
+    "我选早餐饮品最看重的就是甜，不甜的我根本喝不下去。"
+   ],
+   [
+    495000,
+    "Them",
+    "我跟她不一样，我喜欢淡一点的。"
+   ],
+   [
+    510000,
+    "Them",
+    "甜一点早上心情会好，这个我承认。"
+   ],
+   [
+    540000,
+    "Them",
+    "所以甜和健康对你们来说有冲突吗？"
+   ],
+   [
+    550000,
+    "Them",
+    "有一点吧，想喝甜的又怕胖。"
+   ],
+   [
+    565000,
+    "Them",
+    "我会选那种标着零添加糖的，但是喝起来还是要有点甜味。"
+   ],
+   [
+    585000,
+    "Them",
+    "零添加糖到底是不是真的，我其实不太相信。"
+   ],
+   [
+    605000,
+    "Them",
+    "我也怀疑，配料表一长串我都看不懂。"
+   ],
+   [
+    630000,
+    "Them",
+    "所以大家早上最看重的就是方便，对吧？"
+   ],
+   [
+    635000,
+    "Them",
+    "对对对。"
+   ],
+   [
+    645000,
+    "Them",
+    "还有饱腹感。"
+   ],
+   [
+    662000,
+    "Me",
+    "They agreed to convenience very fast. Was that led?"
+   ],
+   [
+    690000,
+    "Them",
+    "早餐饮品你最看重什么？"
+   ],
+   [
+    698000,
+    "Them",
+    "第一是方便，第二是口感，不能有怪味。"
+   ],
+   [
+    715000,
+    "Them",
+    "我看重成分，蛋白质高一点的。"
+   ],
+   [
+    730000,
+    "Them",
+    "我会看价格，一盒超过八块我就觉得贵了。"
+   ],
+   [
+    750000,
+    "Them",
+    "口感要顺滑，有颗粒感的我不喜欢。"
+   ],
+   [
+    770000,
+    "Them",
+    "我喜欢有点燕麦颗粒的，感觉更真实。"
+   ],
+   [
+    790000,
+    "Them",
+    "那怎么判断一个饮品是真的健康？"
+   ],
+   [
+    800000,
+    "Them",
+    "看配料表，越短越好。"
+   ],
+   [
+    815000,
+    "Them",
+    "配料表短的我才信它说的零添加。"
+   ],
+   [
+    840000,
+    "Them",
+    "对你来说，一款饮品健康是什么意思？"
+   ],
+   [
+    850000,
+    "Them",
+    "健康就是喝完身体没负担，不胀气。"
+   ],
+   [
+    865000,
+    "Them",
+    "我之前喝燕麦奶胀气，后来就不敢多喝了。"
+   ]
+  ],
+  "progress": {
+   "current": "S3Q2",
+   "current_text": "听到露慕，你会想到什么？",
+   "elapsed": "30:00",
+   "frequent_terms": [
+    [
+     "燕麦奶",
+     6
+    ],
+    [
+     "喝燕麦",
+     3
+    ],
+    [
+     "配料表",
+     3
+    ],
+    [
+     "喜欢",
+     4
+    ],
+    [
+     "时间",
+     4
+    ],
+    [
+     "乳糖",
+     3
+    ],
+    [
+     "分钟",
+     3
+    ],
+    [
+     "包装",
+     3
+    ]
+   ],
+   "go_back_to": [],
+   "questions": [
+    {
+     "answers": 0,
+     "asked_at": null,
+     "qid": "S1Q1",
+     "quotes": [],
+     "section": "S1",
+     "status": "not_recorded",
+     "text": "请简单介绍一下自己，平时早上喝什么？"
+    },
+    {
+     "answers": 0,
+     "asked_at": null,
+     "qid": "S1Q2",
+     "quotes": [],
+     "section": "S1",
+     "status": "instruction",
+     "text": "主持人说明录音和观察室。"
+    },
+    {
+     "answers": 28,
+     "asked_at": "02:00",
+     "qid": "S2Q1",
+     "quotes": [
+      "02:08",
+      "02:22",
+      "02:36"
+     ],
+     "section": "S2",
+     "status": "answered",
+     "text": "能说说你平常工作日早上是怎么过的吗？"
+    },
+    {
+     "answers": 7,
+     "asked_at": "11:30",
+     "qid": "S2Q2",
+     "quotes": [
+      "11:38",
+      "11:55",
+      "12:10"
+     ],
+     "section": "S2",
+     "status": "answered",
+     "text": "早餐饮品你最看重什么？"
+    },
+    {
+     "answers": 28,
+     "asked_at": "14:00",
+     "qid": "S2Q3",
+     "quotes": [
+      "14:10",
+      "14:25",
+      "14:45"
+     ],
+     "section": "S2",
+     "status": "answered",
+     "text": "对你来说，一款饮品健康是什么意思？"
+    },
+    {
+     "answers": 9,
+     "asked_at": "27:00",
+     "qid": "S3Q1",
+     "quotes": [
+      "27:10",
+      "27:28",
+      "27:45"
+     ],
+     "section": "S3",
+     "status": "answered",
+     "text": "你们喝过哪些燕麦饮品牌？觉得它们怎么样？"
+    },
+    {
+     "answers": 0,
+     "asked_at": "30:00",
+     "qid": "S3Q2",
+     "quotes": [],
+     "section": "S3",
+     "status": "asked",
+     "text": "听到露慕，你会想到什么？"
+    },
+    {
+     "answers": 0,
+     "asked_at": null,
+     "qid": "S3Q3",
+     "quotes": [],
+     "section": "S3",
+     "status": "unasked",
+     "text": "对你来说，一款饮品健康是什么意思？"
+    },
+    {
+     "answers": 0,
+     "asked_at": null,
+     "qid": "S3Q4",
+     "quotes": [],
+     "section": "S3",
+     "status": "unasked",
+     "text": "说到零添加糖，你最相信哪个品牌？为什么？"
+    },
+    {
+     "answers": 0,
+     "asked_at": null,
+     "qid": "S4Q1",
+     "quotes": [],
+     "section": "S4",
+     "status": "unasked",
+     "text": "这里有两个方向，A和B，你们会选哪一个？"
+    },
+    {
+     "answers": 0,
+     "asked_at": null,
+     "qid": "S4Q2",
+     "quotes": [],
+     "section": "S4",
+     "status": "unasked",
+     "text": "如果露慕推出B方向的大瓶装，你们会每周都买吗？"
+    },
+    {
+     "answers": 0,
+     "asked_at": null,
+     "qid": "S4Q3",
+     "quotes": [],
+     "section": "S4",
+     "status": "unasked",
+     "text": "怎样才能让你相信零添加糖这个说法？"
+    }
+   ],
+   "sections": [
+    {
+     "budget_min": 15,
+     "id": "S2",
+     "over": true,
+     "ran_min": 25.0
+    },
+    {
+     "budget_min": 15,
+     "id": "S3",
+     "over": false,
+     "ran_min": 3.0
+    }
+   ],
+   "tallies": []
+  },
+  "project": {
+   "id": "oat-drink-ua",
+   "name": "Oat drink U&A"
+  },
+  "project_how": "guessed",
+  "source_id": "1796915455847-21044",
+  "started": "2026-12-10T14:58:52Z",
+  "status": "recording",
+  "title": "燕麦饮 座谈会 第3组"
+ }
+}

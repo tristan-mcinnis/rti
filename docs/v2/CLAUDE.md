@@ -19,8 +19,12 @@ Soniox is the after-call transcript option (`rti upgrade`).
   facts, recall, research progress, the model step and the eval.
 - `engine/eval/`: the invented corpus, `cases.json` and `baseline.json`.
   Never put real client material here.
-- `mac/`: `RTIv2`, a SwiftPM menubar app. `engine/src/bin/rti-app.rs`: the
-  Windows tray app (plain Win32). Both call `rti` and keep no state.
+- `mac/`: `RTIv2`, a SwiftPM menubar app. `engine/app/`: the Windows tray
+  app and window, drawn with Rune (Hex's UI toolkit, same rev and theme) so
+  it looks like Hex. Its own Cargo workspace; `cargo run -- --snap out.png
+  --scene meetings --theme light` renders a screen headless from
+  `fixtures/status.json`. Both apps call `rti` (`rti status --json` for the
+  window) and keep no state.
 - `packaging/windows/rti.iss`: the per-user Windows installer.
 - `e2e/`: speech to answer through Hex's real transcription (CI only).
 - `scripts/v2-package.sh` builds `RTI v2.app` with the engine inside it;
@@ -29,6 +33,7 @@ Soniox is the after-call transcript option (`rti upgrade`).
 ## Build and verify
 
     cd engine && cargo test && cargo build --release
+    cd engine/app && cargo build     # Windows app (Linux needs libxkbcommon-dev, libwayland-dev)
     engine/target/release/rti --root engine/eval/corpus eval -v
     scripts/v2-package.sh            # macOS only: app and dmg
 

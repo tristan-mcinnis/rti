@@ -1,0 +1,47 @@
+[package]
+name = "rti-app"
+version = "0.2.0"
+edition = "2024"
+description = "RTI for Windows: tray app and window over the rti engine, drawn with Rune in Hex's style"
+license = "MIT"
+
+# Its own workspace: Rune needs its [patch.crates-io] at the workspace root,
+# and the engine (engine/Cargo.toml) stays a small build without a GPU stack.
+[workspace]
+
+[[bin]]
+name = "rti-app"
+path = "src/main.rs"
+
+[dependencies]
+# The same Rune revision Hex 3.7.0 pins, so the kit and theme match Hex's.
+rune = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260", default-features = false }
+rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+
+# Cargo does not inherit Rune's patches: every Rune app lists them at the same rev.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "ba5908636fc9d4dae6a3fd40ba67d495bb36c260" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+
+[profile.release]
+strip = true
