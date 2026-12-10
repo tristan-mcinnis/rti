@@ -1,0 +1,50 @@
+name: Engine
+
+# RTI v2 verification loop (docs/v2/GOAL.md): unit tests, then `rti eval`,
+# which fails when linking or recall drops below its target or the baseline.
+# Runs on Linux: the engine has no macOS dependency.
+
+on:
+  push:
+    branches: [main]
+    paths: ['engine/**', 'scripts/v2-loc.sh', '.github/workflows/engine.yml']
+  pull_request:
+    paths: ['engine/**', 'scripts/v2-loc.sh', '.github/workflows/engine.yml']
+
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            engine/target
+          key: engine-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock') }}
+      - name: Unit tests
+        run: cargo test --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Eval (linking, recall, latency)
+        run: ./target/release/rti --root eval/corpus eval -v | tee eval.txt
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo '### rti eval'
+            echo '```'
+            cat eval.txt 2>/dev/null | sed -n '/^{/,/^}/p'
+            echo '```'
+            echo '### Lines of code'
+            echo '```'
+            ../scripts/v2-loc.sh
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,5 @@
+- budget | 预算: CNY 380,000 [src: 2026-10-28-1000-lumo-kickoff@06:40]
+- deliverable | report format: a 40-slide deck plus a 2-page summary [src: 2026-10-28-1000-lumo-kickoff@08:15]
+- concepts | pack concepts: 3 (A Classic, B Barista, C Zero) [src: 2026-10-28-1000-lumo-kickoff@10:05]
+- incentive | respondent incentive: CNY 300 per person [src: 2026-10-28-1000-lumo-kickoff@07:20]
+- launch city: Hangzhou [src: 2026-10-28-1000-lumo-kickoff@19:00]
