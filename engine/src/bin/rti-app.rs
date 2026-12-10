@@ -152,8 +152,6 @@ mod win {
                     let text = text.trim();
                     return if out.status.success() {
                         format!("Hex: {}", if text.is_empty() { "done" } else { text })
-                    } else if text.contains("meetings.enabled") || text.contains("enabled") {
-                        format!("Hex Meetings is off. Turn it on once with: hex settings set meetings.enabled true\n({text})")
                     } else {
                         format!("Hex said: {text}")
                     };
@@ -209,7 +207,14 @@ mod win {
             u.naming_meeting = false;
             set_text(u.answer, "Starting the recording in Hex…");
             set_text(u.input, "");
-            run_hex(vec!["meetings".into(), "record".into(), "--title".into(), question]);
+            // Hex Meetings is off by default: turn it on first, so a start
+            // never needs a terminal. It is idempotent when already on.
+            paths::log("app hex settings set meetings.enabled true");
+            std::thread::spawn(move || {
+                let _ = hex(&["settings", "set", "meetings.enabled", "true"]);
+                paths::log(&format!("app hex meetings record --title {question}"));
+                post(Done::Hex(hex(&["meetings", "record", "--title", &question])));
+            });
             return;
         }
         u.turn += 1;

@@ -7,7 +7,8 @@ Hex records; RTI links and answers. RTI never records audio itself.
 - **Windows:** RTI tray icon > Start meeting (Hex)…, type a title with the
   project's name in it, press Return. Stop meeting (Hex) when it ends. These
   run Hex's own `hex meetings record --title "…"` and `hex meetings stop`.
-  Hex Meetings must be on once: `hex settings set meetings.enabled true`.
+  The tray turns Hex Meetings on for you. A newer installer upgrades in
+  place: run it, no uninstall needed.
 - **Mac:** Hex's menu bar > Record Meeting, or `hex meetings record --title "…"`.
 
 The title is how RTI links the meeting to a project, so name the project
