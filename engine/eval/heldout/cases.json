@@ -1,0 +1,582 @@
+{
+  "about": "Held-out set, written blind to engine/src and eval/corpus. Invented clients Harrowgate Foods, Pellucid Home, Corvel Outdoor; every question gates.",
+  "links": [
+    {
+      "meeting": "2026-09-08-1000",
+      "project": "oat-barista-relaunch"
+    },
+    {
+      "meeting": "2026-09-15-1400",
+      "project": "anchor"
+    },
+    {
+      "meeting": "2026-09-22-1100",
+      "project": "trail-shoe-groups"
+    },
+    {
+      "meeting": "2026-09-29-1630",
+      "project": "kitchen-storage-ua"
+    },
+    {
+      "meeting": "2026-10-02-0900",
+      "project": null
+    },
+    {
+      "meeting": "2026-10-06-1900",
+      "project": null
+    },
+    {
+      "meeting": "2026-10-09-1000",
+      "project": "oat-barista-relaunch"
+    },
+    {
+      "meeting": "2026-10-14-1500",
+      "project": "trail-shoe-groups"
+    },
+    {
+      "meeting": "2026-10-20-1100",
+      "project": null
+    },
+    {
+      "meeting": "2026-10-27-1330",
+      "project": "snack-bar-concept"
+    },
+    {
+      "meeting": "2026-11-03-1000",
+      "project": "brand-health-w3"
+    },
+    {
+      "meeting": "2026-11-10-1600",
+      "project": "oat-barista-relaunch"
+    },
+    {
+      "meeting": "2026-11-17-1500",
+      "project": "kitchen-storage-ua"
+    }
+  ],
+  "speakers": [
+    {
+      "meeting": "2026-09-08-1000",
+      "label": "Me",
+      "person": "robin-hale"
+    },
+    {
+      "meeting": "2026-09-08-1000",
+      "label": "Priya Nand",
+      "person": "priya-nand"
+    },
+    {
+      "meeting": "2026-09-08-1000",
+      "label": "Them",
+      "person": "sam-whitlow"
+    },
+    {
+      "meeting": "2026-09-22-1100",
+      "label": "Them",
+      "person": "mei-chen"
+    },
+    {
+      "meeting": "2026-10-02-0900",
+      "label": "Jun Park",
+      "person": "jun-park"
+    },
+    {
+      "meeting": "2026-10-02-0900",
+      "label": "Dana",
+      "person": "dana-okoro"
+    },
+    {
+      "meeting": "2026-10-06-1900",
+      "label": "Me",
+      "person": "robin-hale"
+    },
+    {
+      "meeting": "2026-10-09-1000",
+      "label": "Them",
+      "person": "sam-whitlow"
+    },
+    {
+      "meeting": "2026-10-09-1000",
+      "label": "Jun Park",
+      "person": "jun-park"
+    },
+    {
+      "meeting": "2026-10-14-1500",
+      "label": "Them 1",
+      "person": "mei-chen"
+    },
+    {
+      "meeting": "2026-10-14-1500",
+      "label": "Them 2",
+      "person": "tomas-brandt"
+    },
+    {
+      "meeting": "2026-10-14-1500",
+      "label": "Dana",
+      "person": "dana-okoro"
+    },
+    {
+      "meeting": "2026-10-27-1330",
+      "label": "Them",
+      "person": "priya-nand"
+    },
+    {
+      "meeting": "2026-11-03-1000",
+      "label": "Them",
+      "person": "tomas-brandt"
+    },
+    {
+      "meeting": "2026-11-10-1600",
+      "label": "Them",
+      "person": "sam-whitlow"
+    },
+    {
+      "meeting": "2026-11-17-1500",
+      "label": "Them 1",
+      "person": "sam-ortega"
+    },
+    {
+      "meeting": "2026-11-17-1500",
+      "label": "Them 2",
+      "person": "liang-wei"
+    }
+  ],
+  "questions": [
+    {
+      "q": "How many cities is the oat barista relaunch in?",
+      "expect": "4",
+      "gate": true
+    },
+    {
+      "q": "how many cities did the original oat barista launch have",
+      "expect": "3",
+      "not": [
+        "Cardiff"
+      ],
+      "gate": true
+    },
+    {
+      "q": "what's the shelf price",
+      "context": "oat-barista-relaunch",
+      "expect": "2.35",
+      "not": [
+        "2.10"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What was the oat barista launch price?",
+      "expect": "2.10",
+      "not": [
+        "2.35"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What's the relaunch sample size now?",
+      "expect": "750",
+      "gate": true
+    },
+    {
+      "q": "When does fieldwork start on the relaunch?",
+      "expect": "19",
+      "sources": [
+        "2026-10-09-1000@03:12"
+      ],
+      "not": [
+        "12 October"
+      ],
+      "gate": true
+    },
+    {
+      "q": "When is the relaunch report due?",
+      "expect": "December 4",
+      "not": [
+        "27 November"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What's the respondent incentive on the relaunch?",
+      "expect": "Unverified",
+      "gate": true
+    },
+    {
+      "q": "cafe users quota",
+      "context": "oat-barista-relaunch",
+      "expect": "40%",
+      "gate": true
+    },
+    {
+      "q": "How many concepts are in the snack bar test?",
+      "expect": "6",
+      "gate": true
+    },
+    {
+      "q": "How many segments in Anchor?",
+      "expect": "6",
+      "gate": true
+    },
+    {
+      "q": "What's the Anchor sample?",
+      "expect": "2,400",
+      "not": [
+        "1,800",
+        "750"
+      ],
+      "gate": true
+    },
+    {
+      "q": "Which countries are in Project Anchor?",
+      "expect": "Poland",
+      "not": [
+        "France"
+      ],
+      "gate": true
+    },
+    {
+      "q": "When does Anchor fieldwork close?",
+      "expect": "30 October",
+      "gate": true
+    },
+    {
+      "q": "How many IDIs in the kitchen storage U&A?",
+      "expect": "24",
+      "not": [
+        "2,400"
+      ],
+      "gate": true
+    },
+    {
+      "q": "Which cities are we doing the kitchen in-homes in?",
+      "expect": "Birmingham",
+      "not": [
+        "Poland",
+        "Cardiff"
+      ],
+      "gate": true
+    },
+    {
+      "q": "incentive",
+      "context": "kitchen-storage-ua",
+      "expect": "60",
+      "not": [
+        "15"
+      ],
+      "gate": true
+    },
+    {
+      "q": "How many trail groups are we running?",
+      "expect": "6",
+      "gate": true
+    },
+    {
+      "q": "How many prototypes are we showing in the trail groups?",
+      "expect": "3",
+      "gate": true
+    },
+    {
+      "q": "Who is moderating the trail groups?",
+      "expect": "Unverified",
+      "gate": true
+    },
+    {
+      "q": "What's the brand health sample?",
+      "expect": "1,800",
+      "not": [
+        "2,400"
+      ],
+      "gate": true
+    },
+    {
+      "q": "how many cities",
+      "context": "kitchen-storage-ua",
+      "expect": "2",
+      "not": [
+        "Cardiff",
+        "Kunming"
+      ],
+      "gate": true
+    },
+    {
+      "q": "how many cities",
+      "context": "trail-shoe-groups",
+      "expect": "3",
+      "not": [
+        "Cardiff",
+        "Manchester"
+      ],
+      "gate": true
+    },
+    {
+      "q": "what's the sample size",
+      "context": "brand-health-w3",
+      "expect": "1,800",
+      "not": [
+        "2,400",
+        "750",
+        "600"
+      ],
+      "gate": true
+    },
+    {
+      "q": "越野跑鞋座谈会在哪几个城市？",
+      "expect": "Kunming",
+      "gate": true
+    },
+    {
+      "q": "每组几个人？",
+      "context": "trail-shoe-groups",
+      "expect": "8",
+      "gate": true
+    },
+    {
+      "q": "品牌健康第三波样本量是多少？",
+      "expect": "1,800",
+      "gate": true
+    },
+    {
+      "q": "消费者跑越野最担心什么？",
+      "context": "trail-shoe-groups",
+      "expect": "脚踝",
+      "sources": [
+        "2026-09-22-1100@07:52"
+      ],
+      "gate": true
+    },
+    {
+      "q": "灰色原型是什么款？",
+      "context": "trail-shoe-groups",
+      "expect": "宽楦",
+      "sources": [
+        "2026-10-14-1500@02:05"
+      ],
+      "gate": true
+    },
+    {
+      "q": "我们最近一次和陈梅开会是什么时候？",
+      "expect": "2026-10-14",
+      "gate": true
+    },
+    {
+      "q": "Who is our client contact on the trail shoe groups?",
+      "expect": "Chen Mei",
+      "gate": true
+    },
+    {
+      "q": "Who is Will?",
+      "expect": "Liang Wei",
+      "gate": true
+    },
+    {
+      "q": "Who's the snacks brand manager at Harrowgate?",
+      "expect": "Priya Nand",
+      "gate": true
+    },
+    {
+      "q": "Which Sam works at Pellucid?",
+      "expect": "Ortega",
+      "not": [
+        "Whitlow"
+      ],
+      "gate": true
+    },
+    {
+      "q": "Who signs off the relaunch questionnaire?",
+      "expect": "Whitlow",
+      "sources": [
+        "2026-09-08-1000@12:52"
+      ],
+      "gate": true
+    },
+    {
+      "q": "Who will observe the Chengdu groups?",
+      "expect": "Mei",
+      "sources": [
+        "2026-10-14-1500@03:40"
+      ],
+      "gate": true
+    },
+    {
+      "q": "When did we last talk to Sam Whitlow?",
+      "expect": "2026-11-10",
+      "gate": true
+    },
+    {
+      "q": "When did we last talk to Tomas?",
+      "expect": "2026-11-03",
+      "gate": true
+    },
+    {
+      "q": "When did we last talk to Will?",
+      "expect": "2026-11-17",
+      "gate": true
+    },
+    {
+      "q": "when did we last speak to Meimei",
+      "expect": "2026-10-14",
+      "gate": true
+    },
+    {
+      "q": "When did we last talk to Priya?",
+      "expect": "2026-10-27",
+      "gate": true
+    },
+    {
+      "q": "Why did France drop out of Anchor?",
+      "context": "anchor",
+      "sources": [
+        "2026-09-15-1400@09:30"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What share of German retail is discounters?",
+      "context": "anchor",
+      "expect": "forty percent",
+      "sources": [
+        "2026-09-15-1400@10:15"
+      ],
+      "gate": true
+    },
+    {
+      "q": "Why was Kunming chosen for the trail groups?",
+      "sources": [
+        "2026-09-22-1100@04:50"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What's Corvel's main trail shoe price point?",
+      "expect": "699",
+      "sources": [
+        "2026-09-22-1100@09:30"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What's the main complaint from the kitchen in-homes?",
+      "expect": "dishwasher",
+      "sources": [
+        "2026-10-20-1100@03:30"
+      ],
+      "gate": true
+    },
+    {
+      "q": "How many Manchester households said the lids don't fit?",
+      "expect": "six",
+      "sources": [
+        "2026-10-20-1100@03:52"
+      ],
+      "gate": true
+    },
+    {
+      "q": "When is the kitchen U&A readout?",
+      "expect": "fourteenth",
+      "sources": [
+        "2026-10-20-1100@05:10"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What changed in the relaunch product?",
+      "expect": "foams",
+      "sources": [
+        "2026-09-08-1000@02:15"
+      ],
+      "gate": true
+    },
+    {
+      "q": "Why was Halvorsen dropped from the brand list?",
+      "expect": "exited China",
+      "sources": [
+        "2026-11-03-1000@02:10"
+      ],
+      "gate": true
+    },
+    {
+      "q": "How many cities does brand health wave 3 cover?",
+      "expect": "nine",
+      "sources": [
+        "2026-11-03-1000@04:18"
+      ],
+      "not": [
+        "Kunming"
+      ],
+      "gate": true
+    },
+    {
+      "q": "How big is the lids follow-up quant?",
+      "expect": "three hundred",
+      "sources": [
+        "2026-11-17-1500@01:31"
+      ],
+      "not": [
+        "2,400"
+      ],
+      "gate": true
+    },
+    {
+      "q": "How much will the lids add-on cost?",
+      "expect": "nine thousand",
+      "sources": [
+        "2026-11-17-1500@03:40"
+      ],
+      "gate": true
+    },
+    {
+      "q": "Can Dana moderate the Kunming group?",
+      "sources": [
+        "2026-10-02-0900@01:50"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What did Priya say about mentioning barista on the snack boards?",
+      "context": "snack-bar-concept",
+      "sources": [
+        "2026-10-27-1330@09:20"
+      ],
+      "gate": true
+    },
+    {
+      "q": "How many respondents in total for the snack bar test?",
+      "expect": "Nine hundred",
+      "sources": [
+        "2026-10-27-1330@05:22"
+      ],
+      "not": [
+        "750",
+        "600"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What's the budget for the trail shoe groups?",
+      "expect": "No answer",
+      "gate": true
+    },
+    {
+      "q": "How many cities in the snack bar test?",
+      "expect": "No answer",
+      "not": [
+        "Cardiff"
+      ],
+      "gate": true
+    },
+    {
+      "q": "What's the incentive on Anchor?",
+      "expect": "No answer",
+      "not": [
+        "60",
+        "15"
+      ],
+      "gate": true
+    },
+    {
+      "q": "Who is the procurement contact at Pellucid?",
+      "expect": "No answer",
+      "gate": true
+    }
+  ]
+}

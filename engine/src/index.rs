@@ -79,7 +79,7 @@ pub fn build(conn: &Connection, rec: &Record, links: &[MeetingLinks]) -> rusqlit
     }
     for (i, f) in rec.facts.iter().enumerate() {
         let keys = f.keys.join(" | ");
-        let (uid, verified, why) = verify_fact(&tx, &f.source)?;
+        let (uid, verified, why) = verify_fact(&tx, &f.source, &f.value)?;
         tx.execute("INSERT INTO facts VALUES (?1,?2,?3,?4,?5,?6,?7,?8)", params![i as i64, f.project_id, keys, f.value, f.source, uid, verified, why])?;
         tx.execute("INSERT INTO facts_fts VALUES (?1,?2,?3)", params![norm(&keys), norm(&f.value), i as i64])?;
     }
@@ -91,17 +91,27 @@ pub const MIN_CONFIDENCE: f64 = 0.8;
 
 /// A fact that cites a transcript span must point at a real line heard with
 /// enough confidence. A fact a person wrote (no span) stands as written.
-fn verify_fact(conn: &Connection, source: &str) -> rusqlite::Result<(Option<String>, bool, String)> {
+fn is_year(n: &str) -> bool {
+    n.len() == 4 && ("1900"..="2100").contains(&n)
+}
+
+fn verify_fact(conn: &Connection, source: &str, value: &str) -> rusqlite::Result<(Option<String>, bool, String)> {
     let Some((meeting, _)) = source.split_once('@') else {
         return Ok((None, true, "written".into()));
     };
-    let row: Option<Option<f64>> = conn
-        .query_row("SELECT confidence FROM utterances WHERE id = ?1", params![source], |r| r.get(0))
+    let row: Option<(Option<f64>, String)> = conn
+        .query_row("SELECT confidence, text FROM utterances WHERE id = ?1", params![source], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
     Ok(match row {
         None => (None, false, format!("no line at {source} in {meeting}")),
-        Some(Some(c)) if c < MIN_CONFIDENCE => (Some(source.into()), false, format!("heard with confidence {c:.2}")),
-        Some(_) => (Some(source.into()), true, "cited".into()),
+        Some((Some(c), _)) if c < MIN_CONFIDENCE => (Some(source.into()), false, format!("heard with confidence {c:.2}")),
+        Some((_, text)) => match crate::text::numbers(value).into_iter().find(|n| !is_year(n) && !crate::text::numbers(&text).contains(n)) {
+            // A transcript with no confidence (Hex) can still mishear
+            // a number: the cited line must say every number the fact states
+            // (a year is often left unsaid, so years are not required).
+            Some(n) => (Some(source.into()), false, format!("the cited line does not say {n}")),
+            None => (Some(source.into()), true, "cited".into()),
+        },
     })
 }
 

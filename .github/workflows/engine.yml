@@ -37,6 +37,8 @@ jobs:
         run: cargo build --release --locked
       - name: Eval (linking, recall, latency)
         run: ./target/release/rti --root eval/corpus eval -v | tee eval.txt
+      - name: Held-out eval (reported, not gated)
+        run: ./target/release/rti --root eval/heldout/corpus eval --cases eval/heldout/cases.json -v | tee heldout.txt || true
       - name: Report
         if: always()
         run: |
@@ -44,6 +46,8 @@ jobs:
             echo '### rti eval'
             echo '```'
             cat eval.txt 2>/dev/null | sed -n '/^{/,/^}/p'
+            echo '### held-out (not gated)'
+            sed -n '/^{/,/^}/p' heldout.txt 2>/dev/null
             echo '```'
             echo '### Lines of code'
             echo '```'

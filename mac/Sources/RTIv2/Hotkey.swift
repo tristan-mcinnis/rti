@@ -6,6 +6,8 @@ import Carbon
 final class Hotkey {
     private static var handlers: [UInt32: @MainActor () -> Void] = [:]
     private static var installed = false
+    /// RegisterEventHotKey's result per hotkey id (0 is noErr), for the smoke test.
+    static var statuses: [UInt32: OSStatus] = [:]
     private var ref: EventHotKeyRef?
 
     init(keyCode: Int, modifiers: Int, id: UInt32, handler: @escaping @MainActor () -> Void) {
@@ -23,6 +25,6 @@ final class Hotkey {
             Hotkey.installed = true
         }
         let hotKeyID = EventHotKeyID(signature: OSType(0x5254_4932), id: id) // "RTI2"
-        RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), hotKeyID, GetApplicationEventTarget(), 0, &ref)
+        Hotkey.statuses[id] = RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), hotKeyID, GetApplicationEventTarget(), 0, &ref)
     }
 }

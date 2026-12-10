@@ -185,3 +185,80 @@ mod tests {
         assert_eq!(clock(250_000), "04:10");
     }
 }
+
+/// The numbers a text states, as digit strings: "2,400" is 2400, and number
+/// words (English up to ninety-nine, Chinese up to 九十九) count too, so a
+/// fact's "4" matches a line that says "four" or "四".
+pub fn numbers(text: &str) -> Vec<String> {
+    const EN: [&str; 20] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+    const TENS: [&str; 8] = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+    const ZH: [char; 10] = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    let mut out = Vec::new();
+    let mut digits = String::new();
+    let chars: Vec<char> = text.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        let joins = c == ',' && !digits.is_empty() && chars.get(i + 1).is_some_and(|d| d.is_ascii_digit());
+        if c.is_ascii_digit() {
+            digits.push(c);
+        } else if !joins && !digits.is_empty() {
+            out.push(std::mem::take(&mut digits));
+        }
+    }
+    if !digits.is_empty() {
+        out.push(digits);
+    }
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
+    let mut i = 0;
+    while i < words.len() {
+        if let Some(t) = TENS.iter().position(|w| *w == words[i]) {
+            let unit = words.get(i + 1).and_then(|w| EN[1..10].iter().position(|x| x == w)).map(|u| u + 1);
+            out.push(((t + 2) * 10 + unit.unwrap_or(0)).to_string());
+            i += 1 + unit.is_some() as usize;
+            continue;
+        }
+        if let Some(n) = EN.iter().position(|w| *w == words[i]) {
+            out.push(n.to_string());
+        }
+        i += 1;
+    }
+    // 两 is two; 十 alone is ten, 二十 twenty, 十五 fifteen, 二十五 twenty-five.
+    let zh: Vec<Option<usize>> = chars.iter().map(|c| if *c == '两' { Some(2) } else { ZH.iter().position(|z| z == c) }).collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let tens_at = |j: usize| chars.get(j) == Some(&'十');
+        if let Some(d) = zh[i] {
+            if tens_at(i + 1) {
+                let unit = zh.get(i + 2).copied().flatten();
+                out.push((d * 10 + unit.unwrap_or(0)).to_string());
+                i += 2 + unit.is_some() as usize;
+                continue;
+            }
+            out.push(d.to_string());
+        } else if chars[i] == '十' {
+            let unit = zh.get(i + 1).copied().flatten();
+            out.push((10 + unit.unwrap_or(0)).to_string());
+            i += 1 + unit.is_some() as usize;
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::numbers;
+
+    #[test]
+    fn numbers_in_digits_and_words() {
+        assert_eq!(numbers("2,400 people in 4 cities"), vec!["2400", "4"]);
+        assert!(numbers("four cities, forty-two groups").contains(&"42".to_string()));
+        assert!(numbers("four cities").contains(&"4".to_string()));
+        assert!(numbers("两个城市，每组八个人").contains(&"8".to_string()));
+        assert!(numbers("二十五位").contains(&"25".to_string()));
+        assert!(numbers("十五").contains(&"15".to_string()));
+        assert!(numbers("someone said nothing").is_empty());
+    }
+}

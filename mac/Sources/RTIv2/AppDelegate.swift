@@ -7,8 +7,8 @@ import Carbon
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
-    private let recall = RecallPanel()
-    private let research = ResearchWindow()
+    let recall = RecallPanel()
+    let research = ResearchWindow()
     private var hotkeys: [Hotkey] = []
     private var syncTimer: Timer?
     private let syncState = NSMenuItem(title: "Not synced yet", action: nil, keyEquivalent: "")
@@ -35,6 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         syncNow()
         syncTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             DispatchQueue.main.async { self?.syncNow() }
+        }
+        if let report = ProcessInfo.processInfo.environment["RTI_SMOKE"] {
+            Smoke.run(app: self, report: report)
         }
     }
 

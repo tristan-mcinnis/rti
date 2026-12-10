@@ -67,6 +67,27 @@ final class RecallPanel: NSObject, NSTextFieldDelegate {
         return false
     }
 
+    var isVisible: Bool {
+        panel.isVisible
+    }
+
+    var answerText: String {
+        answer.stringValue
+    }
+
+    var detailText: String {
+        detail.stringValue
+    }
+
+    /// Opens the panel and asks, as typing the question and Return would.
+    func ask(_ question: String) {
+        if !panel.isVisible {
+            toggle()
+        }
+        input.stringValue = question
+        submit()
+    }
+
     func toggle() {
         if panel.isVisible {
             panel.orderOut(nil)

@@ -28,6 +28,14 @@ final class ResearchWindow: NSObject, NSWindowDelegate {
         window.center()
     }
 
+    var isVisible: Bool {
+        window.isVisible
+    }
+
+    var text: String {
+        textView.string
+    }
+
     func toggle() {
         if window.isVisible {
             window.close()
