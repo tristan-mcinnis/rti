@@ -64,3 +64,10 @@ jobs:
         run: |
           test -x "build/v2/RTI v2.app/Contents/Resources/rti"
           test -x "build/v2/RTI v2.app/Contents/MacOS/RTIv2"
+      - name: Zip the app
+        run: cd build/v2 && ditto -c -k --keepParent "RTI v2.app" RTI-v2.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RTI-v2-app
+          path: build/v2/RTI-v2.zip
+          retention-days: 14

@@ -70,7 +70,27 @@ change -> cargo test -> rti eval (fails below eval/baseline.json) -> line count 
 | M5 | Delete list below | CI builds it | Build and tests green, lines down |
 | Later | Backfill: re-run every past transcript through the importer and fact extraction (idempotent: a folder is rewritten only when its content hash changes); read the existing people files | Yes | A sample of 20 backfilled meetings checked by Tristan |
 
-## Delete list (M5, after M3 and M4 run for two weeks of real calls)
+## Status (2026-12-10)
+
+M1 to M3 are built and verified in CI: the engine and eval gate, `rti sync`
+from Hex and old RTI sessions, `rti live` and `rti guide` for research,
+`rti extract` and `--llm` answers, `rti upgrade` (Soniox over the meeting's
+audio), and `RTI v2.app` (menubar, recall panel, research window, background
+sync), packaged and uploaded by the macOS CI job. What CI cannot check needs
+the Mac: real meetings, the 2 s end-to-end time, and the bake-off.
+
+## M5 has two paths, chosen by the bake-off
+
+- **A. Hex wins capture** (local transcripts good enough in English and
+  Mandarin): retire the Swift app whole. `scripts/v2-retire-swift.sh` shows
+  what goes (about 101,000 lines) and `--apply` removes it and installs
+  `docs/v2/CLAUDE.md` as the contract. Engine tests and the eval still pass
+  after it (checked in a scratch worktree on 2026-12-10).
+- **B. Soniox live wins**: keep RTI's capture (Audio, Soniox, MeetingRecorder,
+  recovery), have it write v2 meeting folders, and strip the rest by the list
+  below.
+
+## Delete list for path B (after two weeks of real calls)
 
 | Remove | Lines (approx.) | Why |
 | --- | --- | --- |

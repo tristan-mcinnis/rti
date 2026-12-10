@@ -11,8 +11,22 @@ rti --root <dir> ask "how many cities in this study" --project oat-drink-ua
 rti --root <dir> ask "..." --json         # for the Mac app's recall panel
 rti --root <dir> meetings [--project ID]
 rti --root <dir> facts PROJECT
+rti --root <dir> sync                     # import new Hex meetings and old RTI sessions
+rti --root <dir> ask "..." --llm          # one model sentence for passage answers
+rti --root <dir> extract MEETING          # model pulls cited facts into the project's facts.md
+rti --root <dir> upgrade MEETING          # Soniox file transcript over the meeting's audio
+rti --root <dir> live                     # research progress of the Hex meeting recording now
+rti --root <dir> guide MEETING --at 30:00 # research progress of a past meeting
 rti --root eval/corpus eval -v            # the verification loop (CI runs it)
 ```
+
+`rti upgrade` runs the Soniox script RTI already uses (`soniox_file_script`
+in `rti.json`, default `~/skills/file-transcriber/scripts/transcribe-soniox.py`)
+on each audio file in the meeting's source folder. Mic files become `Me`,
+system files `Them` (or `Them N` when Soniox heard several voices). The live
+transcript is kept as `transcript.live.md`, and later syncs update that copy
+only. Facts cite times, so one whose line moved reads Unverified until it is
+checked again.
 
 ## The files are the record
 
