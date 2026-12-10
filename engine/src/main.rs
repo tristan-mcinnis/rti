@@ -10,6 +10,7 @@ mod llm;
 mod load;
 mod research;
 mod text;
+mod upgrade;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -22,6 +23,7 @@ const USAGE: &str = "rti [--root DIR] <command>
   facts PROJECT                   list a project's facts
   ask QUESTION [--project ID] [--json] [--llm]   --llm: one model sentence for passage answers
   extract MEETING [--dry-run]     model pulls cited facts from a meeting into its project's facts.md
+  upgrade MEETING                 re-transcribe the meeting's audio with Soniox (keeps transcript.live.md)
   live [--guide FILE] [--json]    research progress of the Hex meeting recording now
   guide MEETING [--at mm:ss] [--json]   research progress against the meeting's guide
   eval [--cases FILE] [--baseline FILE] [--write-baseline] [-v]
@@ -174,6 +176,14 @@ fn run() -> Result<(), String> {
                 std::fs::write(&path, format!("{existing}{sep}{}\n", new.join("\n"))).map_err(|e| e.to_string())?;
                 index::reindex(&layout)?;
             }
+        }
+        "upgrade" => {
+            let id = args.rest.first().cloned().ok_or(USAGE)?;
+            let dir = upgrade::meeting_dir(&layout.meetings_dir, &id).ok_or(format!("no meeting folder {id}"))?;
+            let source = upgrade::source_dir(&dir, &layout.hex_dirs, &layout.rti_session_dirs)?;
+            let n = upgrade::Upgrade::from(&layout.config)?.run(&dir, &source)?;
+            index::reindex(&layout)?;
+            println!("{id}: {n} lines from Soniox; the live transcript is in transcript.live.md");
         }
         "live" => {
             let json = args.flag("--json");

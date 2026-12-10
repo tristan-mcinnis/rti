@@ -244,7 +244,10 @@ pub fn transcript_md(m: &Imported) -> String {
 pub fn write(meetings_dir: &Path, m: &Imported, dry_run: bool) -> Result<&'static str, String> {
     let dir: PathBuf = meetings_dir.join(&m.started[..4]).join(&m.started[5..7]).join(&m.id);
     let meeting = dir.join("meeting.md");
-    let transcript = dir.join("transcript.md");
+    // After `rti upgrade`, the source feeds the live copy and the upgraded
+    // transcript.md is left alone.
+    let live = dir.join("transcript.live.md");
+    let transcript = if live.exists() { live } else { dir.join("transcript.md") };
     let new_t = transcript_md(m);
     if meeting.exists() {
         if fs::read_to_string(&transcript).ok().as_deref() == Some(new_t.as_str()) {
