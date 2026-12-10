@@ -26,7 +26,6 @@ final class ProviderSettingsDraft {
                 else { CredentialStore.setValue(value, for: account) }
             }, selectProvider: {
                 LLMProviders.activeId = $0
-                STTProviders.activeId = STTProviders.soniox.id
             })
         }
     }

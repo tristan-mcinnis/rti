@@ -552,8 +552,9 @@ struct AsyncTranscriptProviderOption: Identifiable, Sendable {
     let displayName: String
 }
 
-/// Registry + active-selection for real-time STT. RTI's live lane is Soniox
-/// only; the separate async transcript-upgrade lane is modeled below.
+/// Registry + active-selection for real-time STT. Soniox is the hosted
+/// default; Hex runs on this Mac through its local API (`HexClient`). The
+/// separate async transcript-upgrade lane is modeled below.
 enum STTProviders {
     static var soniox: STTProviderConfig {
         STTProviderConfig(id: "soniox", displayName: "Soniox") { tc, context, diarize in
@@ -562,20 +563,35 @@ enum STTProviders {
         }
     }
 
-    static var all: [STTProviderConfig] { [soniox] }
+    /// Local transcription through the Hex app. No translation, context
+    /// hints or diarization: Hex transcribes each leg's speech windows with
+    /// the model in `HexSettings`.
+    static var hex: STTProviderConfig {
+        STTProviderConfig(id: "hex", displayName: "Hex (local)") { _, _, _ in
+            HexClient()
+        }
+    }
+
+    static var all: [STTProviderConfig] { [soniox, hex] }
 
     static var activeId: String {
         get { UserDefaults.standard.string(forKey: STTSettingsDefaults.activeProviderIdKey) ?? soniox.id }
-        set { UserDefaults.standard.set(soniox.id, forKey: STTSettingsDefaults.activeProviderIdKey) }
+        set { UserDefaults.standard.set(newValue, forKey: STTSettingsDefaults.activeProviderIdKey) }
     }
     static var active: STTProviderConfig { all.first { $0.id == activeId } ?? soniox }
 
+    /// Soniox needs its key. Hex needs no key, only the running app: its
+    /// discovery file stands in for one, so a missing Hex fails fast at
+    /// session start like a missing key does.
     static var activeHasKey: Bool {
-        return !Secrets.sonioxAPIKey.isEmpty
+        switch active.id {
+        case hex.id: return HexSettings.isAvailable
+        default: return !Secrets.sonioxAPIKey.isEmpty
+        }
     }
 
     static func makeActiveClient(translationConfig: TranslationConfig?, context: SonioxContext?, diarize: Bool) -> STTClient {
-        soniox.makeClient(translationConfig, context, diarize)
+        active.makeClient(translationConfig, context, diarize)
     }
 }
 
