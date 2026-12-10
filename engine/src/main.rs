@@ -6,6 +6,7 @@ mod fm;
 mod index;
 mod link;
 mod load;
+mod research;
 mod text;
 
 use std::path::PathBuf;
@@ -17,6 +18,7 @@ const USAGE: &str = "rti [--root DIR] <command>
   meetings [--project ID]         list meetings, newest first
   facts PROJECT                   list a project's facts
   ask QUESTION [--project ID] [--json]
+  guide MEETING [--at mm:ss] [--json]   research progress against the meeting's guide
   eval [--cases FILE] [--baseline FILE] [--write-baseline] [-v]
 
 DIR defaults to $RTI_ROOT, else the current folder.";
@@ -119,6 +121,17 @@ fn run() -> Result<(), String> {
                 }
             }
         }
+        "guide" => {
+            let at = args.option("--at").and_then(|t| text::parse_clock(&t));
+            let json = args.flag("--json");
+            let id = args.rest.first().cloned().ok_or(USAGE)?;
+            let p = guide_progress(&layout, &id, at)?;
+            if json {
+                println!("{}", serde_json::to_string(&p).map_err(|e| e.to_string())?);
+            } else {
+                print!("{}", research::render(&p));
+            }
+        }
         "eval" => {
             let verbose = args.flag("-v");
             let write = args.flag("--write-baseline");
@@ -144,6 +157,21 @@ fn run() -> Result<(), String> {
         _ => return Err(USAGE.into()),
     }
     Ok(())
+}
+
+/// Loads a meeting, finds its guide (front matter `guide:`, relative to the
+/// linked project's folder or the meeting's) and tracks it.
+pub fn guide_progress(layout: &load::Layout, meeting_id: &str, at: Option<i64>) -> Result<research::Progress, String> {
+    let rec = load::load(layout);
+    let m = rec.meetings.iter().find(|m| m.id == meeting_id || m.id.starts_with(meeting_id))
+        .ok_or(format!("no meeting {meeting_id}"))?;
+    let g = m.guide.as_ref().ok_or(format!("{} has no guide: in its meeting.md", m.id))?;
+    let links = link::link_meeting(&rec, m);
+    let project_dir = links.project.and_then(|p| rec.projects.iter().find(|x| x.id == p).map(|x| x.folder.clone()));
+    let path = [Some(std::path::PathBuf::from(g)), project_dir.map(|d| d.join(g)), Some(m.folder.join(g))]
+        .into_iter().flatten().find(|p| p.is_file()).ok_or(format!("guide {g} not found"))?;
+    let guide = research::parse_guide(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?);
+    Ok(research::progress(&guide, &m.utterances, at))
 }
 
 fn main() -> ExitCode {

@@ -14,6 +14,24 @@ struct Cases {
     links: Vec<LinkCase>,
     speakers: Vec<SpeakerCase>,
     questions: Vec<Question>,
+    #[serde(default)]
+    research: Option<ResearchCase>,
+}
+
+#[derive(Deserialize)]
+struct ResearchCase {
+    meeting: String,
+    checkpoints: Vec<Checkpoint>,
+    skipped: Vec<String>,
+    not_recorded: Vec<String>,
+    overrun: Vec<String>,
+    tally: std::collections::BTreeMap<String, u32>,
+}
+
+#[derive(Deserialize)]
+struct Checkpoint {
+    at: String,
+    qid: String,
 }
 
 #[derive(Deserialize)]
@@ -57,6 +75,8 @@ pub struct Scores {
     pub recall_accuracy: f64,
     pub stretch_accuracy: f64,
     pub p95_ms: f64,
+    #[serde(default)]
+    pub research_accuracy: f64,
 }
 
 /// Targets from docs/v2/GOAL.md.
@@ -67,6 +87,7 @@ pub const TARGET: Scores = Scores {
     recall_accuracy: 0.9,
     stretch_accuracy: 0.0,
     p95_ms: 50.0,
+    research_accuracy: 0.9,
 };
 
 fn correct(q: &Question, answer: &str, sources: &[String]) -> bool {
@@ -152,6 +173,10 @@ pub fn run(root: &Path, cases_path: &Path, verbose: bool) -> Result<Scores, Stri
             println!("{mark} ask {:?} -> [{}] {} {:?}", q.q, a.kind, a.answer, a.sources);
         }
     }
+    let research_accuracy = match &cases.research {
+        Some(r) => score_research(&layout, r, verbose)?,
+        None => 1.0,
+    };
     times.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let p95 = times.get(((times.len() as f64) * 0.95) as usize).or(times.last()).copied().unwrap_or(0.0);
     Ok(Scores {
@@ -161,7 +186,36 @@ pub fn run(root: &Path, cases_path: &Path, verbose: bool) -> Result<Scores, Stri
         recall_accuracy: gated_ok as f64 / gated.max(1) as f64,
         stretch_accuracy: if stretch == 0 { 1.0 } else { stretch_ok as f64 / stretch as f64 },
         p95_ms: (p95 * 100.0).round() / 100.0,
+        research_accuracy,
     })
+}
+
+/// Share of research expectations met: each checkpoint, then the skipped,
+/// not-recorded and overrun sets and the tally as one item each.
+fn score_research(layout: &Layout, r: &ResearchCase, verbose: bool) -> Result<f64, String> {
+    let mut items = 0;
+    let mut ok = 0;
+    let mut mark = |hit: bool, what: String| {
+        items += 1;
+        ok += hit as usize;
+        if verbose || !hit {
+            println!("{} research {what}", if hit { "ok  " } else { "MISS" });
+        }
+    };
+    for c in &r.checkpoints {
+        let at = crate::text::parse_clock(&c.at).ok_or("bad checkpoint time")?;
+        let p = crate::guide_progress(layout, &r.meeting, Some(at))?;
+        mark(p.current.as_deref() == Some(c.qid.as_str()), format!("at {} -> {:?} (want {})", c.at, p.current, c.qid));
+    }
+    let p = crate::guide_progress(layout, &r.meeting, None)?;
+    let with = |status: &str| -> Vec<String> { p.questions.iter().filter(|q| q.status == status).map(|q| q.qid.clone()).collect() };
+    mark(with("skipped") == r.skipped, format!("skipped {:?} (want {:?})", with("skipped"), r.skipped));
+    mark(with("not_recorded") == r.not_recorded, format!("not recorded {:?} (want {:?})", with("not_recorded"), r.not_recorded));
+    let over: Vec<String> = p.sections.iter().filter(|s| s.over).map(|s| s.id.clone()).collect();
+    mark(over == r.overrun, format!("overrun {over:?} (want {:?})", r.overrun));
+    let votes: std::collections::BTreeMap<String, u32> = p.tallies.iter().flat_map(|t| t.votes.clone()).collect();
+    mark(votes == r.tally, format!("tally {votes:?} (want {:?})", r.tally));
+    Ok(ok as f64 / items as f64)
 }
 
 /// Failures against the targets and the baseline. Latency is held to its
@@ -177,6 +231,7 @@ pub fn check(s: &Scores, base: &Scores) -> Vec<String> {
     floor("link_accuracy", s.link_accuracy, TARGET.link_accuracy, base.link_accuracy, &mut f);
     floor("speaker_accuracy", s.speaker_accuracy, TARGET.speaker_accuracy, base.speaker_accuracy, &mut f);
     floor("recall_accuracy", s.recall_accuracy, TARGET.recall_accuracy, base.recall_accuracy, &mut f);
+    floor("research_accuracy", s.research_accuracy, TARGET.research_accuracy, base.research_accuracy, &mut f);
     floor("stretch_accuracy", s.stretch_accuracy, 0.0, base.stretch_accuracy, &mut f);
     if s.wrong_links > TARGET.wrong_links.min(base.wrong_links) {
         f.push(format!("wrong_links {} (allowed {})", s.wrong_links, TARGET.wrong_links));

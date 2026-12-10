@@ -1,52 +1,293 @@
 {
-  "about": "Expected links and recall answers for the invented corpus in corpus/. A question with gate false is tracked but does not fail CI: it marks a known gap.",
-  "links": [
-    {"meeting": "2026-10-28-1000-lumo-kickoff", "project": "oat-drink-ua"},
-    {"meeting": "2026-11-05-1530-weekly-check-in", "project": "oat-drink-ua"},
-    {"meeting": "2026-11-06-1100-tea-questionnaire", "project": "tea-concept-test"},
-    {"meeting": "2026-11-07-0930-northwind-app-review", "project": "bank-app-ux"},
-    {"meeting": "2026-11-08-1400-studio-weekly", "project": null},
-    {"meeting": "2026-11-09-2000-call-with-mum", "project": null},
-    {"meeting": "2026-11-12-1900-shanghai-group-2", "project": "oat-drink-ua"}
+ "about": "Expected links and recall answers for the invented corpus in corpus/. A question with gate false is tracked but does not fail CI: it marks a known gap.",
+ "links": [
+  {
+   "meeting": "2026-10-28-1000-lumo-kickoff",
+   "project": "oat-drink-ua"
+  },
+  {
+   "meeting": "2026-11-05-1530-weekly-check-in",
+   "project": "oat-drink-ua"
+  },
+  {
+   "meeting": "2026-11-06-1100-tea-questionnaire",
+   "project": "tea-concept-test"
+  },
+  {
+   "meeting": "2026-11-07-0930-northwind-app-review",
+   "project": "bank-app-ux"
+  },
+  {
+   "meeting": "2026-11-08-1400-studio-weekly",
+   "project": null
+  },
+  {
+   "meeting": "2026-11-09-2000-call-with-mum",
+   "project": null
+  },
+  {
+   "meeting": "2026-11-12-1900-shanghai-group-2",
+   "project": "oat-drink-ua"
+  }
+ ],
+ "speakers": [
+  {
+   "meeting": "2026-10-28-1000-lumo-kickoff",
+   "label": "Me",
+   "person": "me"
+  },
+  {
+   "meeting": "2026-11-05-1530-weekly-check-in",
+   "label": "Them",
+   "person": "mei-lin"
+  },
+  {
+   "meeting": "2026-11-06-1100-tea-questionnaire",
+   "label": "Them",
+   "person": "david-zhou"
+  },
+  {
+   "meeting": "2026-11-07-0930-northwind-app-review",
+   "label": "Them",
+   "person": "sara-kim"
+  },
+  {
+   "meeting": "2026-11-08-1400-studio-weekly",
+   "label": "Me",
+   "person": "me"
+  }
+ ],
+ "questions": [
+  {
+   "q": "how many cities in this study",
+   "context": "oat-drink-ua",
+   "expect": "2"
+  },
+  {
+   "q": "how many cities",
+   "context": "bank-app-ux",
+   "expect": "1"
+  },
+  {
+   "q": "how many cities in the tea concept test",
+   "expect": "3"
+  },
+  {
+   "q": "这个项目有几个城市？",
+   "context": "oat-drink-ua",
+   "expect": "2"
+  },
+  {
+   "q": "what's the budget for the oat drink study",
+   "expect": "380,000"
+  },
+  {
+   "q": "how many groups",
+   "context": "oat-drink-ua",
+   "expect": "6"
+  },
+  {
+   "q": "what's the group size",
+   "context": "oat-drink-ua",
+   "expect": "6"
+  },
+  {
+   "q": "when is the debrief",
+   "context": "oat-drink-ua",
+   "expect": "2026-12-18"
+  },
+  {
+   "q": "what age range are we recruiting",
+   "context": "oat-drink-ua",
+   "expect": "22 to 35"
+  },
+  {
+   "q": "how many interviews for Northwind",
+   "expect": "12"
+  },
+  {
+   "q": "what's the sample size for the tea concept test",
+   "expect": "1,200"
+  },
+  {
+   "q": "which pack concepts are we testing",
+   "context": "oat-drink-ua",
+   "expect": "C Zero"
+  },
+  {
+   "q": "when is the Northwind report due",
+   "expect": "2026-12-05"
+  },
+  {
+   "q": "who is the client contact on the oat drink study",
+   "expect": "Mei Lin"
+  },
+  {
+   "q": "who is our contact on the Northwind project",
+   "expect": "Sara Kim"
+  },
+  {
+   "q": "what's the budget for the tea concept test",
+   "not": [
+    "380,000",
+    "three hundred eighty"
+   ]
+  },
+  {
+   "q": "why did the group stop buying sugary drinks",
+   "context": "oat-drink-ua",
+   "not": [
+    "3 per city"
+   ]
+  },
+  {
+   "q": "how many cities",
+   "context": "tea-concept-test",
+   "expect": "3"
+  },
+  {
+   "q": "what's the respondent incentive",
+   "context": "oat-drink-ua",
+   "expect": "Unverified"
+  },
+  {
+   "q": "what is the launch city",
+   "context": "oat-drink-ua",
+   "expect": "Unverified"
+  },
+  {
+   "q": "who attended the Northwind app review",
+   "expect": "Sara Kim"
+  },
+  {
+   "q": "when did we last talk to Mei",
+   "expect": "2026-11-05"
+  },
+  {
+   "q": "when did we last meet David",
+   "expect": "2026-11-06"
+  },
+  {
+   "q": "what did they say about recruitment in Chengdu",
+   "context": "oat-drink-ua",
+   "sources": [
+    "2026-11-05-1530-weekly-check-in@00:30",
+    "2026-11-05-1530-weekly-check-in@01:15"
+   ]
+  },
+  {
+   "q": "what was the worry about questionnaire length",
+   "context": "tea-concept-test",
+   "sources": [
+    "2026-11-06-1100-tea-questionnaire@01:00"
+   ]
+  },
+  {
+   "q": "what did Sara say about the login flow",
+   "sources": [
+    "2026-11-07-0930-northwind-app-review@02:05"
+   ]
+  },
+  {
+   "q": "燕麦拿铁在哪里买",
+   "context": "oat-drink-ua",
+   "sources": [
+    "2026-11-12-1900-shanghai-group-2@03:34"
+   ]
+  },
+  {
+   "q": "零添加糖 相信吗",
+   "context": "oat-drink-ua",
+   "sources": [
+    "2026-11-12-1900-shanghai-group-2@09:45",
+    "2026-11-12-1900-shanghai-group-2@51:00"
+   ]
+  },
+  {
+   "q": "一盒多少钱觉得贵",
+   "context": "oat-drink-ua",
+   "sources": [
+    "2026-11-12-1900-shanghai-group-2@12:10",
+    "2026-11-12-1900-shanghai-group-2@30:45",
+    "2026-11-12-1900-shanghai-group-2@31:05"
+   ]
+  },
+  {
+   "q": "what did respondents say about lactose intolerance",
+   "context": "oat-drink-ua",
+   "gate": false,
+   "sources": [
+    "2026-11-12-1900-shanghai-group-2@16:15",
+    "2026-11-12-1900-shanghai-group-2@16:35",
+    "2026-11-12-1900-shanghai-group-2@16:55"
+   ]
+  },
+  {
+   "q": "why did the group stop buying sugary drinks",
+   "context": "oat-drink-ua",
+   "gate": false,
+   "sources": [
+    "2026-11-12-1900-shanghai-group-2@34:00"
+   ]
+  }
+ ],
+ "research": {
+  "about": "From RTI/Tests/Fixtures/ResearchReplay/answer-key.json: where the group is at each checkpoint, what was skipped or not recorded, the overrun and the show of hands.",
+  "meeting": "2026-11-12-1900-shanghai-group-2",
+  "checkpoints": [
+   {
+    "at": "03:00",
+    "qid": "S2Q1"
+   },
+   {
+    "at": "10:00",
+    "qid": "S2Q1"
+   },
+   {
+    "at": "12:00",
+    "qid": "S2Q2"
+   },
+   {
+    "at": "15:00",
+    "qid": "S2Q3"
+   },
+   {
+    "at": "28:00",
+    "qid": "S3Q1"
+   },
+   {
+    "at": "31:00",
+    "qid": "S3Q2"
+   },
+   {
+    "at": "37:00",
+    "qid": "S3Q3"
+   },
+   {
+    "at": "44:00",
+    "qid": "S4Q1"
+   },
+   {
+    "at": "48:00",
+    "qid": "S4Q2"
+   },
+   {
+    "at": "52:00",
+    "qid": "S4Q3"
+   }
   ],
-  "speakers": [
-    {"meeting": "2026-10-28-1000-lumo-kickoff", "label": "Me", "person": "me"},
-    {"meeting": "2026-11-05-1530-weekly-check-in", "label": "Them", "person": "mei-lin"},
-    {"meeting": "2026-11-06-1100-tea-questionnaire", "label": "Them", "person": "david-zhou"},
-    {"meeting": "2026-11-07-0930-northwind-app-review", "label": "Them", "person": "sara-kim"},
-    {"meeting": "2026-11-08-1400-studio-weekly", "label": "Me", "person": "me"}
+  "skipped": [
+   "S3Q4"
   ],
-  "questions": [
-    {"q": "how many cities in this study", "context": "oat-drink-ua", "expect": "2"},
-    {"q": "how many cities", "context": "bank-app-ux", "expect": "1"},
-    {"q": "how many cities in the tea concept test", "expect": "3"},
-    {"q": "这个项目有几个城市？", "context": "oat-drink-ua", "expect": "2"},
-    {"q": "what's the budget for the oat drink study", "expect": "380,000"},
-    {"q": "how many groups", "context": "oat-drink-ua", "expect": "6"},
-    {"q": "what's the group size", "context": "oat-drink-ua", "expect": "6"},
-    {"q": "when is the debrief", "context": "oat-drink-ua", "expect": "2026-12-18"},
-    {"q": "what age range are we recruiting", "context": "oat-drink-ua", "expect": "22 to 35"},
-    {"q": "how many interviews for Northwind", "expect": "12"},
-    {"q": "what's the sample size for the tea concept test", "expect": "1,200"},
-    {"q": "which pack concepts are we testing", "context": "oat-drink-ua", "expect": "C Zero"},
-    {"q": "when is the Northwind report due", "expect": "2026-12-05"},
-    {"q": "who is the client contact on the oat drink study", "expect": "Mei Lin"},
-    {"q": "who is our contact on the Northwind project", "expect": "Sara Kim"},
-    {"q": "what's the budget for the tea concept test", "not": ["380,000", "three hundred eighty"]},
-    {"q": "why did the group stop buying sugary drinks", "context": "oat-drink-ua", "not": ["3 per city"]},
-    {"q": "how many cities", "context": "tea-concept-test", "expect": "3"},
-    {"q": "what's the respondent incentive", "context": "oat-drink-ua", "expect": "Unverified"},
-    {"q": "what is the launch city", "context": "oat-drink-ua", "expect": "Unverified"},
-    {"q": "who attended the Northwind app review", "expect": "Sara Kim"},
-    {"q": "when did we last talk to Mei", "expect": "2026-11-05"},
-    {"q": "when did we last meet David", "expect": "2026-11-06"},
-    {"q": "what did they say about recruitment in Chengdu", "context": "oat-drink-ua", "sources": ["2026-11-05-1530-weekly-check-in@00:30", "2026-11-05-1530-weekly-check-in@01:15"]},
-    {"q": "what was the worry about questionnaire length", "context": "tea-concept-test", "sources": ["2026-11-06-1100-tea-questionnaire@01:00"]},
-    {"q": "what did Sara say about the login flow", "sources": ["2026-11-07-0930-northwind-app-review@02:05"]},
-    {"q": "燕麦拿铁在哪里买", "context": "oat-drink-ua", "sources": ["2026-11-12-1900-shanghai-group-2@03:34"]},
-    {"q": "零添加糖 相信吗", "context": "oat-drink-ua", "sources": ["2026-11-12-1900-shanghai-group-2@09:45", "2026-11-12-1900-shanghai-group-2@51:00"]},
-    {"q": "一盒多少钱觉得贵", "context": "oat-drink-ua", "sources": ["2026-11-12-1900-shanghai-group-2@12:10", "2026-11-12-1900-shanghai-group-2@30:45", "2026-11-12-1900-shanghai-group-2@31:05"]},
-    {"q": "what did respondents say about lactose intolerance", "context": "oat-drink-ua", "gate": false, "sources": ["2026-11-12-1900-shanghai-group-2@16:15", "2026-11-12-1900-shanghai-group-2@16:35", "2026-11-12-1900-shanghai-group-2@16:55"]},
-    {"q": "why did the group stop buying sugary drinks", "context": "oat-drink-ua", "gate": false, "sources": ["2026-11-12-1900-shanghai-group-2@34:00"]}
-  ]
+  "not_recorded": [
+   "S1Q1"
+  ],
+  "overrun": [
+   "S2"
+  ],
+  "tally": {
+   "B": 5,
+   "A": 1
+  }
+ }
 }

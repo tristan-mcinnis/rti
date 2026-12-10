@@ -4,5 +4,6 @@
   "speaker_accuracy": 1.0,
   "recall_accuracy": 1.0,
   "stretch_accuracy": 0.0,
-  "p95_ms": 0.44
+  "p95_ms": 0.45,
+  "research_accuracy": 1.0
 }

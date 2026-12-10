@@ -55,6 +55,8 @@ pub struct Meeting {
     pub attendees: Vec<String>,
     pub explicit_project: Option<String>,
     pub speakers: Vec<(String, String)>,
+    /// Discussion guide file, relative to the project folder (or absolute).
+    pub guide: Option<String>,
     pub folder: PathBuf,
     pub utterances: Vec<Utterance>,
 }
@@ -304,6 +306,7 @@ fn load_meetings(rec: &mut Record, dir: &Path) {
             attendees: mfm.list("attendees"),
             explicit_project: mfm.str("project"),
             speakers: mfm.map("speakers"),
+            guide: mfm.str("guide"),
             folder,
             utterances,
         });
