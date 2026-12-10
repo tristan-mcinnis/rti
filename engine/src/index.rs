@@ -119,13 +119,25 @@ fn verify_fact(conn: &Connection, source: &str, value: &str) -> rusqlite::Result
 pub fn reindex(layout: &Layout) -> Result<(Record, Vec<MeetingLinks>), String> {
     let rec = crate::load::load(layout);
     let links = link_all(&rec);
-    let tmp = layout.db.with_extension("db.tmp");
-    let _ = std::fs::remove_file(&tmp);
+    // Each build writes its own file, so two at once (the app's sync and a
+    // question, say) never share one; the finished index then replaces the
+    // old one. Windows refuses to replace a file another process has open,
+    // so that step is retried briefly.
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let tmp = layout.db.with_extension(format!("db.{}-{nanos}.tmp", std::process::id()));
     {
         let conn = Connection::open(&tmp).map_err(|e| e.to_string())?;
         build(&conn, &rec, &links).map_err(|e| e.to_string())?;
     }
-    std::fs::rename(&tmp, &layout.db).map_err(|e| e.to_string())?;
+    let mut tries = 0;
+    while let Err(e) = std::fs::rename(&tmp, &layout.db) {
+        tries += 1;
+        if tries == 20 {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("could not replace {}: {e}", layout.db.display()));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     Ok((rec, links))
 }
 

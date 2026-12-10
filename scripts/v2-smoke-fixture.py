@@ -17,7 +17,7 @@ shutil.rmtree(out, ignore_errors=True)
 root, hex_dir = out / "root", out / "hex"
 shutil.copytree(repo / "engine/eval/corpus", root)
 (root / "rti.db").unlink(missing_ok=True)
-(root / "rti.json").write_text(json.dumps({"hex_dirs": [str(hex_dir)]}))
+(root / "rti.json").write_text(json.dumps({"hex_dirs": [str(hex_dir)]}), encoding="utf-8")
 
 src = next((repo / "engine/eval/corpus/meetings").rglob("*shanghai-group-2/transcript.md"))
 now = int(time.time() * 1000)
@@ -25,7 +25,7 @@ meeting = hex_dir / f"{now}-smoke"
 meeting.mkdir(parents=True)
 (meeting / "manifest.json").write_text(json.dumps({
     "schema_version": 1, "id": f"{now}-smoke", "title": "燕麦饮 座谈会 第3组", "status": "recording",
-    "created_at_ms": now - 30 * 60_000, "calendar": {"title": "燕麦饮 座谈会 第3组", "attendees": []}}, ensure_ascii=False))
+    "created_at_ms": now - 30 * 60_000, "calendar": {"title": "燕麦饮 座谈会 第3组", "attendees": []}}, ensure_ascii=False), encoding="utf-8")
 lines = []
 for line in src.read_text(encoding="utf-8").splitlines():
     m = re.match(r"\[(\d+):(\d\d)\] (Me|Them): (.*)", line)
