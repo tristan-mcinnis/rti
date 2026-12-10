@@ -22,6 +22,7 @@ const USAGE: &str = "rti [--root DIR] <command>
   facts PROJECT                   list a project's facts
   ask QUESTION [--project ID] [--json] [--llm]   --llm: one model sentence for passage answers
   extract MEETING [--dry-run]     model pulls cited facts from a meeting into its project's facts.md
+  live [--guide FILE] [--json]    research progress of the Hex meeting recording now
   guide MEETING [--at mm:ss] [--json]   research progress against the meeting's guide
   eval [--cases FILE] [--baseline FILE] [--write-baseline] [-v]
 
@@ -174,6 +175,31 @@ fn run() -> Result<(), String> {
                 index::reindex(&layout)?;
             }
         }
+        "live" => {
+            let json = args.flag("--json");
+            let guide_arg = args.option("--guide");
+            let imported = import::read_hex_live(&layout.hex_dirs)?;
+            let rec = load::load(&layout);
+            let meeting = load::Meeting {
+                id: imported.id.clone(),
+                title: imported.title.clone(),
+                kind: "research".into(),
+                started: imported.started.clone(),
+                duration_min: None,
+                attendees: imported.attendees.clone(),
+                explicit_project: None,
+                speakers: Vec::new(),
+                guide: guide_arg,
+                folder: layout.meetings_dir.clone(),
+                utterances: imported.lines.iter().map(|(ms, l, t)| load::Utterance { start_ms: *ms, label: l.clone(), text: t.clone(), confidence: None }).collect(),
+            };
+            let p = progress_for(&rec, &meeting, None)?;
+            if json {
+                println!("{}", serde_json::to_string(&p).map_err(|e| e.to_string())?);
+            } else {
+                print!("{}", research::render(&p));
+            }
+        }
         "guide" => {
             let at = args.option("--at").and_then(|t| text::parse_clock(&t));
             let json = args.flag("--json");
@@ -232,17 +258,23 @@ fn source_lines(conn: &rusqlite::Connection, ids: &[String]) -> Result<Vec<(Stri
     Ok(out)
 }
 
-/// Loads a meeting, finds its guide (front matter `guide:`, relative to the
-/// linked project's folder or the meeting's) and tracks it.
+/// Loads a meeting and tracks its guide.
 pub fn guide_progress(layout: &load::Layout, meeting_id: &str, at: Option<i64>) -> Result<research::Progress, String> {
     let rec = load::load(layout);
     let m = rec.meetings.iter().find(|m| m.id == meeting_id || m.id.starts_with(meeting_id))
         .ok_or(format!("no meeting {meeting_id}"))?;
-    let g = m.guide.as_ref().ok_or(format!("{} has no guide: in its meeting.md", m.id))?;
-    let links = link::link_meeting(&rec, m);
+    progress_for(&rec, m, at)
+}
+
+/// The meeting's guide: front matter `guide:` (absolute, or relative to the
+/// linked project's folder or the meeting's), else the project's guide.md.
+fn progress_for(rec: &load::Record, m: &load::Meeting, at: Option<i64>) -> Result<research::Progress, String> {
+    let links = link::link_meeting(rec, m);
     let project_dir = links.project.and_then(|p| rec.projects.iter().find(|x| x.id == p).map(|x| x.folder.clone()));
-    let path = [Some(std::path::PathBuf::from(g)), project_dir.map(|d| d.join(g)), Some(m.folder.join(g))]
-        .into_iter().flatten().find(|p| p.is_file()).ok_or(format!("guide {g} not found"))?;
+    let g = m.guide.clone().unwrap_or_else(|| "guide.md".into());
+    let path = [Some(std::path::PathBuf::from(&g)), project_dir.map(|d| d.join(&g)), Some(m.folder.join(&g))]
+        .into_iter().flatten().find(|p| p.is_file())
+        .ok_or(format!("no guide for {}: link it to a project with a guide.md, or pass --guide", m.id))?;
     let guide = research::parse_guide(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?);
     Ok(research::progress(&guide, &m.utterances, at))
 }

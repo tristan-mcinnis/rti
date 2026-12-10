@@ -62,9 +62,29 @@ fn read_json(path: &Path) -> Option<Value> {
 
 /// A Hex Meetings folder. Unfinished recordings are skipped.
 pub fn read_hex(dir: &Path) -> Result<Imported, String> {
+    read_hex_as(dir, false)
+}
+
+/// The Hex meeting recording now, if any: its rolling transcript so far.
+pub fn read_hex_live(hex_dirs: &[PathBuf]) -> Result<Imported, String> {
+    let mut live: Vec<(i64, PathBuf)> = Vec::new();
+    for d in hex_dirs {
+        for m in subdirs(d) {
+            let Some(v) = read_json(&m.join("manifest.json")) else { continue };
+            if matches!(v["status"].as_str(), Some("recording" | "starting" | "transcribing")) {
+                live.push((v["created_at_ms"].as_i64().unwrap_or(0), m));
+            }
+        }
+    }
+    live.sort();
+    let (_, dir) = live.pop().ok_or("no Hex meeting is recording")?;
+    read_hex_as(&dir, true)
+}
+
+fn read_hex_as(dir: &Path, live: bool) -> Result<Imported, String> {
     let m = read_json(&dir.join("manifest.json")).ok_or("no readable manifest.json")?;
     let status = m["status"].as_str().unwrap_or("");
-    if !matches!(status, "complete" | "interrupted") {
+    if !live && !matches!(status, "complete" | "interrupted") {
         return Err(format!("status {status}"));
     }
     let hex_id = m["id"].as_str().ok_or("manifest has no id")?.to_string();
@@ -72,7 +92,10 @@ pub fn read_hex(dir: &Path) -> Result<Imported, String> {
     let started = iso_utc(created);
     let title = m["calendar"]["title"].as_str().or(m["title"].as_str()).unwrap_or("Meeting").to_string();
     let attendees = m["calendar"]["attendees"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
-    let text = fs::read_to_string(dir.join("transcript.ndjson")).map_err(|_| "no transcript.ndjson")?;
+    // A finished meeting has its published transcript; a live one only the
+    // rolling snapshot (entry lines among coverage lines).
+    let file = if live { "transcript.rolling.ndjson" } else { "transcript.ndjson" };
+    let text = fs::read_to_string(dir.join(file)).map_err(|_| format!("no {file}"))?;
     let mut lines = Vec::new();
     for l in text.lines().filter(|l| !l.trim().is_empty()) {
         let Ok(e) = serde_json::from_str::<Value>(l) else { continue };
@@ -83,7 +106,7 @@ pub fn read_hex(dir: &Path) -> Result<Imported, String> {
         let label = if e["source"].as_str() == Some("microphone") { "Me" } else { "Them" };
         lines.push((e["start_ms"].as_i64().unwrap_or(0), label.to_string(), said));
     }
-    if lines.is_empty() {
+    if lines.is_empty() && !live {
         return Err("empty transcript".into());
     }
     let tail: String = hex_id.chars().filter(|c| c.is_ascii_alphanumeric()).rev().take(6).collect::<Vec<_>>().into_iter().rev().collect();
@@ -302,6 +325,22 @@ mod tests {
         fs::write(src.join("transcript.ndjson"), "{\"source\":\"system\",\"start_ms\":7000,\"end_ms\":9000,\"text\":\"Hi again\"}\n").unwrap();
         assert_eq!(sync(&out, &[root.join("hex")], &[], false).updated, 1);
         assert!(fs::read_to_string(dir.join("meeting.md")).unwrap().contains("project: oat-drink-ua"));
+    }
+
+    #[test]
+    fn live_meeting_reads_rolling_snapshot() {
+        let root = temp("live");
+        let done = root.join("hex/1");
+        let live = root.join("hex/2");
+        fs::create_dir_all(&done).unwrap();
+        fs::create_dir_all(&live).unwrap();
+        fs::write(done.join("manifest.json"), r#"{"id":"1","status":"complete","created_at_ms":1}"#).unwrap();
+        fs::write(live.join("manifest.json"), r#"{"id":"2","status":"recording","created_at_ms":2,"title":"Group"}"#).unwrap();
+        fs::write(live.join("transcript.rolling.ndjson"), "{\"covered_ms\":{}}\n{\"source\":\"system\",\"start_ms\":1000,\"end_ms\":2000,\"text\":\"你好\"}\n").unwrap();
+        let m = read_hex_live(&[root.join("hex")]).unwrap();
+        assert_eq!(m.source, "hex:2");
+        assert_eq!(m.lines, vec![(1000, "Them".to_string(), "你好".to_string())]);
+        assert!(read_hex(&live).is_err(), "sync never imports a meeting still recording");
     }
 
     #[test]
