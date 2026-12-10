@@ -18,9 +18,19 @@ pub struct LlmConfig {
 impl LlmConfig {
     /// `rti.json` `llm: {base_url, model}`; the key comes from `RTI_LLM_KEY`
     /// and is never written to disk or passed on a command line.
+    ///
+    /// Without `RTI_LLM_KEY`, the key RTI's Settings already saved is used:
+    /// `~/Library/Application Support/RTI/credentials.json`, entry
+    /// `deepseek` (override with `llm.key_file` and `llm.key_name`).
     pub fn from(cfg: &Value) -> Option<LlmConfig> {
-        let key = std::env::var("RTI_LLM_KEY").ok().filter(|k| !k.trim().is_empty())?;
         let llm = &cfg["llm"];
+        let key = std::env::var("RTI_LLM_KEY").ok().filter(|k| !k.trim().is_empty()).or_else(|| {
+            let home = std::env::var_os("HOME")?;
+            let default = std::path::Path::new(&home).join("Library/Application Support/RTI/credentials.json");
+            let file = llm["key_file"].as_str().map(std::path::PathBuf::from).unwrap_or(default);
+            let creds: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
+            creds[llm["key_name"].as_str().unwrap_or("deepseek")].as_str().map(String::from).filter(|k| !k.trim().is_empty())
+        })?;
         Some(LlmConfig {
             base_url: llm["base_url"].as_str().unwrap_or("https://api.deepseek.com/v1").trim_end_matches('/').to_string(),
             model: llm["model"].as_str().unwrap_or("deepseek-chat").to_string(),

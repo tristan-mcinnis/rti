@@ -131,7 +131,7 @@ fn run() -> Result<(), String> {
             let conn = index::open(&layout.db)?;
             let mut a = ask::ask(&conn, &q, project.as_deref()).map_err(|e| e.to_string())?;
             if use_llm && a.kind == "passage" {
-                let cfg = llm::LlmConfig::from(&layout.config).ok_or("set RTI_LLM_KEY to use --llm")?;
+                let cfg = llm::LlmConfig::from(&layout.config).ok_or("no model key: set RTI_LLM_KEY or save a DeepSeek key in RTI Settings")?;
                 let lines = source_lines(&conn, &a.sources)?;
                 a.answer = llm::chat(&cfg, llm::ANSWER_SYSTEM, &llm::answer_prompt(&q, &lines), 200)?.trim().to_string();
                 a.kind = "passage_llm";
@@ -157,7 +157,7 @@ fn run() -> Result<(), String> {
                 AND (confidence IS NULL OR confidence >= ?2) ORDER BY start_ms").map_err(|e| e.to_string())?;
             let lines: Vec<(String, String, String)> = st.query_map(rusqlite::params![m.id, index::MIN_CONFIDENCE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                 .map_err(|e| e.to_string())?.flatten().collect();
-            let cfg = llm::LlmConfig::from(&layout.config).ok_or("set RTI_LLM_KEY to extract")?;
+            let cfg = llm::LlmConfig::from(&layout.config).ok_or("no model key: set RTI_LLM_KEY or save a DeepSeek key in RTI Settings")?;
             let reply = llm::chat(&cfg, llm::EXTRACT_SYSTEM, &llm::extract_prompt(&lines), 1500)?;
             let ids: Vec<String> = lines.iter().map(|l| l.0.clone()).collect();
             let (facts, dropped) = llm::parse_facts(&reply, &ids);

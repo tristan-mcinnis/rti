@@ -1,4 +1,4 @@
-name: Engine
+name: v2
 
 # RTI v2 verification loop (docs/v2/GOAL.md): unit tests, then `rti eval`,
 # which fails when linking or recall drops below its target or the baseline.
@@ -7,9 +7,9 @@ name: Engine
 on:
   push:
     branches: [main]
-    paths: ['engine/**', 'scripts/v2-loc.sh', '.github/workflows/engine.yml']
+    paths: ['engine/**', 'mac/**', 'scripts/v2-*.sh', '.github/workflows/engine.yml']
   pull_request:
-    paths: ['engine/**', 'scripts/v2-loc.sh', '.github/workflows/engine.yml']
+    paths: ['engine/**', 'mac/**', 'scripts/v2-*.sh', '.github/workflows/engine.yml']
 
 concurrency:
   group: engine-${{ github.ref }}
@@ -50,3 +50,17 @@ jobs:
             ../scripts/v2-loc.sh
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  mac:
+    # The menubar app and the engine together on macOS, packaged as an app.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package RTI v2.app
+        run: scripts/v2-package.sh
+      - name: Engine eval on macOS
+        run: engine/target/release/rti --root engine/eval/corpus eval
+      - name: The app finds its engine
+        run: |
+          test -x "build/v2/RTI v2.app/Contents/Resources/rti"
+          test -x "build/v2/RTI v2.app/Contents/MacOS/RTIv2"

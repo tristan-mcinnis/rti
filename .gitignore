@@ -56,3 +56,5 @@ build-test/
 
 # Isolated acceptance builds must never enter source control.
 .deriveddata-recovery-verification/
+/build/
+mac/.build/
