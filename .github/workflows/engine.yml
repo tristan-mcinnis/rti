@@ -72,7 +72,7 @@ jobs:
             engine/app/target
           key: app-${{ runner.os }}-${{ hashFiles('engine/app/Cargo.lock') }}
       - name: Linux libraries Rune links
-        run: sudo apt-get update -q && sudo apt-get install -y -q libxkbcommon-dev libwayland-dev
+        run: sudo apt-get update -q && sudo apt-get install -y -q libxkbcommon-dev libwayland-dev mesa-vulkan-drivers
       - name: Build and render
         run: |
           cargo build --locked
