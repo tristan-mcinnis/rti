@@ -7,9 +7,9 @@ name: v2
 on:
   push:
     branches: [main]
-    paths: ['engine/**', 'mac/**', 'scripts/v2-*.sh', '.github/workflows/engine.yml']
+    paths: ['engine/**', 'mac/**', 'packaging/windows/**', 'scripts/v2-*', '.github/workflows/engine.yml']
   pull_request:
-    paths: ['engine/**', 'mac/**', 'scripts/v2-*.sh', '.github/workflows/engine.yml']
+    paths: ['engine/**', 'mac/**', 'packaging/windows/**', 'scripts/v2-*', '.github/workflows/engine.yml']
 
 concurrency:
   group: engine-${{ github.ref }}
@@ -56,22 +56,119 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   mac:
-    # The menubar app and the engine together on macOS, packaged as an app.
+    # The menubar app and the engine on macOS: package, smoke test, measure.
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Package RTI v2.app
+      - name: Package RTI v2.app and the dmg
         run: scripts/v2-package.sh
       - name: Engine eval on macOS
         run: engine/target/release/rti --root engine/eval/corpus eval
-      - name: The app finds its engine
+      - name: Smoke test the app
         run: |
-          test -x "build/v2/RTI v2.app/Contents/Resources/rti"
-          test -x "build/v2/RTI v2.app/Contents/MacOS/RTIv2"
-      - name: Zip the app
-        run: cd build/v2 && ditto -c -k --keepParent "RTI v2.app" RTI-v2.zip
+          mkdir -p smoke
+          python3 scripts/v2-smoke-fixture.py "$RUNNER_TEMP/smoke"
+          export RTI_ROOT="$RUNNER_TEMP/smoke/root" RTI_SMOKE="$PWD/smoke/report.json" RTI_SMOKE_QUESTION="how many cities in the oat drink study"
+          "build/v2/RTI v2.app/Contents/MacOS/RTIv2" & pid=$!
+          for i in $(seq 1 40); do [ -s smoke/report.json ] && break; sleep 0.5; done
+          sleep 1
+          screencapture -x smoke/mac-windows.png || true
+          kill -0 $pid
+          cat smoke/report.json
+          python3 - <<'PY'
+          import json
+          r = json.load(open("smoke/report.json"))
+          assert all(h["status"] == 0 for h in r["hotkeys"]) and len(r["hotkeys"]) == 2, r["hotkeys"]
+          assert r["recall_visible"] and r["research_visible"], r
+          assert "2" in r["answer"], r["answer"]
+          assert "Elapsed" in r["research_text"], r["research_text"][:200]
+          print("smoke ok: hotkeys registered, recall answered in %.2f s, research view live" % r["answer_seconds"])
+          PY
+          # Memory and CPU: idle for 20 s, then during a sync and a reindex.
+          sleep 20
+          ps -o rss=,%cpu=,time= -p $pid | awk '{printf "idle: %.1f MB RSS, %s%% CPU, %s CPU time\n", $1/1024, $2, $3}' | tee smoke/usage.txt
+          /usr/bin/time -l engine/target/release/rti sync 2> smoke/sync-time.txt
+          grep -E "real|maximum resident" smoke/sync-time.txt | tee -a smoke/usage.txt
+          /usr/bin/time -l engine/target/release/rti ask "how many cities in the oat drink study" 2> smoke/ask-time.txt
+          grep -E "real|maximum resident" smoke/ask-time.txt | tee -a smoke/usage.txt
+          ps -o rss=,%cpu= -p $pid | awk '{printf "app after: %.1f MB RSS\n", $1/1024}' | tee -a smoke/usage.txt
+          cp ~/Library/Logs/RTI/rti.log smoke/rti.log
+          kill $pid
+          { echo '### macOS app smoke'; echo '```'; cat smoke/usage.txt; tail -5 smoke/rti.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-smoke
+          path: smoke/
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: RTI-v2-app
-          path: build/v2/RTI-v2.zip
+          name: RTI-v2-mac
+          path: build/v2/RTI-v2.dmg
+          retention-days: 14
+
+  windows:
+    # The engine, the tray app and the installer on Windows, then a smoke test
+    # of the installed app.
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests, build, eval
+        working-directory: engine
+        run: |
+          cargo test --locked
+          cargo build --release --locked
+          ./target/release/rti.exe --root eval/corpus eval
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc /Q "/DBin=$PWD\engine\target\release" packaging\windows\rti.iss
+          Get-Item packaging\windows\Output\RTI-Setup.exe | Select-Object Name, Length
+      - name: Install and smoke test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory smoke | Out-Null
+          python scripts/v2-smoke-fixture.py "$env:RUNNER_TEMP\smoke"
+          Start-Process packaging\windows\Output\RTI-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\RTI\rti-app.exe"
+          if (-not (Test-Path $app)) { throw "not installed: $app" }
+          $env:RTI_ROOT = "$env:RUNNER_TEMP\smoke\root"
+          $env:RTI_SMOKE_QUESTION = "how many cities in the oat drink study"
+          $p = Start-Process $app -PassThru
+          Start-Sleep 8
+          if ($p.HasExited) { throw "rti-app exited with $($p.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("smoke\windows-windows.png")
+          Start-Sleep 20
+          $p.Refresh()
+          $idle = "idle: {0:N1} MB working set, {1:N2} s CPU total" -f ($p.WorkingSet64 / 1MB), $p.TotalProcessorTime.TotalSeconds
+          $rti = "$env:LOCALAPPDATA\Programs\RTI\rti.exe"
+          $sync = Measure-Command { & $rti sync | Out-Null }
+          $ask = Measure-Command { & $rti ask "how many cities in the oat drink study" | Out-Null }
+          $usage = @($idle, ("sync: {0:N0} ms" -f $sync.TotalMilliseconds), ("ask: {0:N0} ms" -f $ask.TotalMilliseconds))
+          $usage | Tee-Object smoke\usage.txt
+          $log = "$env:LOCALAPPDATA\RTI\logs\rti.log"
+          Copy-Item $log smoke\rti.log
+          Get-Content $log -Tail 8
+          if (-not (Select-String -Path $log -Pattern 'hotkeys ask true research true' -Quiet)) { throw "hotkeys not registered (see the log)" }
+          if (-not (Select-String -Path $log -Pattern 'ok \d+ms rti --root .* ask how many cities' -Quiet)) { throw "the app's question never reached the engine" }
+          Stop-Process $p
+          "### Windows app smoke`n``````n$($usage -join "`n")`n``````" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-smoke
+          path: smoke/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RTI-Setup-windows
+          path: packaging/windows/Output/RTI-Setup.exe
           retention-days: 14

@@ -109,15 +109,15 @@ impl Layout {
             Some(list) => list.iter().filter_map(|v| v.as_str()).map(|s| expand(root, s)).collect(),
             None => vec![root.join("work")],
         };
-        let list = |key: &str, default: &[&str]| -> Vec<PathBuf> {
+        let list = |key: &str, default: Vec<PathBuf>| -> Vec<PathBuf> {
             match cfg.get(key).and_then(|v| v.as_array()) {
                 Some(l) => l.iter().filter_map(|v| v.as_str()).map(|s| expand(root, s)).collect(),
-                None => default.iter().map(|s| expand(root, s)).filter(|p| p.is_dir()).collect(),
+                None => default.into_iter().filter(|p| p.is_dir()).collect(),
             }
         };
         Layout {
-            hex_dirs: list("hex_dirs", &["~/Library/Application Support/hex/meetings"]),
-            rti_session_dirs: list("rti_session_dirs", &[]),
+            hex_dirs: list("hex_dirs", vec![crate::paths::hex_meetings()]),
+            rti_session_dirs: list("rti_session_dirs", Vec::new()),
             config: cfg.clone(),
             work_roots,
             people_dir: path("people_dir", "people"),
@@ -129,9 +129,7 @@ impl Layout {
 
 fn expand(root: &Path, raw: &str) -> PathBuf {
     if let Some(rest) = raw.strip_prefix("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join(rest);
-        }
+        return crate::paths::home().join(rest);
     }
     let p = PathBuf::from(raw);
     if p.is_absolute() { p } else { root.join(p) }

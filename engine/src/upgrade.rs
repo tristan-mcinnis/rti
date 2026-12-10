@@ -27,13 +27,15 @@ const AUDIO: [&str; 8] = ["wav", "m4a", "mp3", "flac", "ogg", "opus", "caf", "aa
 pub fn find_audio(dir: &Path) -> Vec<(PathBuf, Leg)> {
     let mut files: Vec<PathBuf> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path())
         .filter(|p| p.extension().and_then(|e| e.to_str()).is_some_and(|e| AUDIO.contains(&e.to_lowercase().as_str())))
+        // Hex writes `system.importing.wav` while an import is still running.
+        .filter(|p| !p.to_string_lossy().contains(".importing."))
         .collect();
     files.sort();
     let leg = |p: &Path| {
         let n = p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
         if ["system", "remote", "them", "output"].iter().any(|w| n.contains(w)) {
             Leg::System
-        } else if ["mic", "input", "me"].iter().any(|w| n.contains(w)) {
+        } else if ["mic", "input"].iter().any(|w| n.contains(w)) {
             Leg::Mic
         } else {
             Leg::Mixed
@@ -132,12 +134,15 @@ impl Upgrade {
     /// The script path is `soniox_file_script` in `rti.json`, else RTI's own
     /// default. The key is `SONIOX_API_KEY`, else RTI's saved `soniox` key.
     pub fn from(cfg: &serde_json::Value) -> Result<Upgrade, String> {
-        let home = std::env::var("HOME").unwrap_or_default();
-        let script = cfg["soniox_file_script"].as_str().map(|s| s.replacen("~/", &format!("{home}/"), 1))
-            .unwrap_or_else(|| format!("{home}/skills/file-transcriber/scripts/transcribe-soniox.py"));
+        let home = crate::paths::home();
+        let script = match cfg["soniox_file_script"].as_str() {
+            Some(s) => s.strip_prefix("~/").map(|r| home.join(r)).unwrap_or_else(|| PathBuf::from(s)),
+            None => home.join("skills/file-transcriber/scripts/transcribe-soniox.py"),
+        };
         let key = crate::llm::saved_key("SONIOX_API_KEY", cfg["soniox_key_file"].as_str(), "soniox")
             .ok_or("no Soniox key: set SONIOX_API_KEY or save one in RTI's settings")?;
-        Ok(Upgrade { script: PathBuf::from(script), python: cfg["python"].as_str().unwrap_or("python3").to_string(), key })
+        let python = cfg["python"].as_str().unwrap_or(if cfg!(windows) { "python" } else { "python3" }).to_string();
+        Ok(Upgrade { script, python, key })
     }
 
     fn transcribe(&self, audio: &Path, out: &Path) -> Result<String, String> {
@@ -240,7 +245,7 @@ mod tests {
         // A stand-in script: writes one line naming the leg it was given.
         let script = root.join("fake.py");
         fs::write(&script, "import sys,os\na=sys.argv\nassert os.environ['SONIOX_API_KEY']=='k'\nf=a[a.index('-f')+1]\nopen(a[a.index('-o')+1],'w').write('[00:00:0%s] Speaker 1: %s\\n' % ('1' if 'mic' in f else '2', os.path.basename(f)))\n").unwrap();
-        let up = Upgrade { script, python: "python3".into(), key: "k".into() };
+        let up = Upgrade { script, python: if cfg!(windows) { "python" } else { "python3" }.into(), key: "k".into() };
         assert_eq!(up.run(&dir, &hex).unwrap(), 2);
         let t = fs::read_to_string(dir.join("transcript.md")).unwrap();
         assert!(t.contains("[00:01] Me: mic.wav") && t.contains("[00:02] Them: system.wav"), "{t}");

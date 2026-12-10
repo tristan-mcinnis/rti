@@ -23,14 +23,29 @@ enum Engine {
         let ms: Double
     }
 
+    /// `RTI_ROOT`, else ~/RTI: the same default as the engine and Windows.
     static var root: String {
-        if let saved = UserDefaults.standard.string(forKey: "rtiRoot"), !saved.isEmpty {
-            return saved
-        }
         if let env = ProcessInfo.processInfo.environment["RTI_ROOT"], !env.isEmpty {
             return env
         }
         return NSHomeDirectory() + "/RTI"
+    }
+
+    /// The one log file, shared with the engine (which logs every command).
+    static let logFile = NSHomeDirectory() + "/Library/Logs/RTI/rti.log"
+
+    static func log(_ line: String) {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        let data = Data("\(stamp) \(line.replacingOccurrences(of: "\n", with: " | "))\n".utf8)
+        let url = URL(fileURLWithPath: logFile)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            try? data.write(to: url)
+        }
     }
 
     static func binary() -> String? {

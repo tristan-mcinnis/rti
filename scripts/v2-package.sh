@@ -1,7 +1,8 @@
 #!/bin/sh
-# Builds the RTI v2 engine and menubar app and assembles "RTI v2.app" in
-# build/v2/. The app finds the engine inside its own bundle. Ad-hoc signed:
-# run it from build/v2 or copy it to /Applications yourself.
+# Builds the RTI v2 engine and menubar app, assembles "RTI v2.app" and wraps
+# it in build/v2/RTI-v2.dmg (open it, drag the app to Applications). The app
+# finds the engine inside its own bundle. Ad-hoc signed, so the first launch
+# needs right-click > Open.
 set -e
 cd "$(dirname "$0")/.."
 (cd engine && cargo build --release --locked)
@@ -28,4 +29,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 codesign --force --deep --sign - "$APP" 2>/dev/null || true
 du -sh "$APP"
-echo "built $APP"
+STAGE=build/v2/dmg
+rm -rf "$STAGE" build/v2/RTI-v2.dmg
+mkdir -p "$STAGE"
+cp -R "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -quiet -volname "RTI v2" -srcfolder "$STAGE" -format UDZO build/v2/RTI-v2.dmg
+rm -rf "$STAGE"
+echo "built $APP and build/v2/RTI-v2.dmg"

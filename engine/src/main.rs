@@ -8,6 +8,7 @@ mod index;
 mod link;
 mod llm;
 mod load;
+mod paths;
 mod research;
 mod text;
 mod upgrade;
@@ -28,7 +29,9 @@ const USAGE: &str = "rti [--root DIR] <command>
   guide MEETING [--at mm:ss] [--json]   research progress against the meeting's guide
   eval [--cases FILE] [--baseline FILE] [--write-baseline] [-v]
 
-DIR defaults to $RTI_ROOT, else the current folder.";
+DIR defaults to $RTI_ROOT, else ~/RTI. Every command is logged to one file:
+~/Library/Logs/RTI/rti.log (macOS), %LOCALAPPDATA%\\RTI\\logs\\rti.log (Windows).
+  log                             print the log file's path and its last 40 lines";
 
 struct Args {
     root: PathBuf,
@@ -38,7 +41,7 @@ struct Args {
 impl Args {
     fn parse() -> Args {
         let mut raw: Vec<String> = std::env::args().skip(1).collect();
-        let mut root = std::env::var_os("RTI_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+        let mut root = std::env::var_os("RTI_ROOT").map(PathBuf::from).unwrap_or_else(paths::default_root);
         if let Some(i) = raw.iter().position(|a| a == "--root") {
             if i + 1 < raw.len() {
                 root = PathBuf::from(raw.remove(i + 1));
@@ -101,7 +104,7 @@ fn run() -> Result<(), String> {
         }
         "meetings" => {
             let project = args.option("--project");
-            let conn = index::open(&layout.db)?;
+            let conn = index::open_or_build(&layout)?;
             let mut st = conn
                 .prepare("SELECT started, id, COALESCE(project_id, '-'), kind, title FROM meetings
                           WHERE ?1 IS NULL OR project_id = ?1 ORDER BY started DESC")
@@ -115,7 +118,7 @@ fn run() -> Result<(), String> {
         }
         "facts" => {
             let project = args.rest.first().cloned().ok_or(USAGE)?;
-            let conn = index::open(&layout.db)?;
+            let conn = index::open_or_build(&layout)?;
             let mut st = conn.prepare("SELECT keys, value, source FROM facts WHERE project_id = ?1").map_err(|e| e.to_string())?;
             let rows = st.query_map([project], |r| Ok([r.get::<_, String>(0)?, r.get(1)?, r.get(2)?])).map_err(|e| e.to_string())?;
             for r in rows.flatten() {
@@ -130,7 +133,7 @@ fn run() -> Result<(), String> {
             if q.trim().is_empty() {
                 return Err(USAGE.into());
             }
-            let conn = index::open(&layout.db)?;
+            let conn = index::open_or_build(&layout)?;
             let mut a = ask::ask(&conn, &q, project.as_deref()).map_err(|e| e.to_string())?;
             if use_llm && a.kind == "passage" {
                 let cfg = llm::LlmConfig::from(&layout.config).ok_or("no model key: set RTI_LLM_KEY or save a DeepSeek key in RTI Settings")?;
@@ -154,7 +157,7 @@ fn run() -> Result<(), String> {
             let (m, l) = rec.meetings.iter().zip(&links).find(|(m, _)| m.id == id || m.id.starts_with(&id)).ok_or(format!("no meeting {id}"))?;
             let project = l.project.as_ref().and_then(|p| rec.projects.iter().find(|x| &x.id == p))
                 .ok_or(format!("{} is not linked to a project; add project: to its meeting.md", m.id))?;
-            let conn = index::open(&layout.db)?;
+            let conn = index::open_or_build(&layout)?;
             let mut st = conn.prepare("SELECT id, speaker_label, text FROM utterances WHERE meeting_id = ?1
                 AND (confidence IS NULL OR confidence >= ?2) ORDER BY start_ms").map_err(|e| e.to_string())?;
             let lines: Vec<(String, String, String)> = st.query_map(rusqlite::params![m.id, index::MIN_CONFIDENCE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -219,6 +222,15 @@ fn run() -> Result<(), String> {
                 println!("{}", serde_json::to_string(&p).map_err(|e| e.to_string())?);
             } else {
                 print!("{}", research::render(&p));
+            }
+        }
+        "log" => {
+            let path = paths::log_file();
+            println!("{}", path.display());
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let lines: Vec<&str> = text.lines().collect();
+            for l in &lines[lines.len().saturating_sub(40)..] {
+                println!("{l}");
             }
         }
         "eval" => {
@@ -290,7 +302,20 @@ fn progress_for(rec: &load::Record, m: &load::Meeting, at: Option<i64>) -> Resul
 }
 
 fn main() -> ExitCode {
-    match run() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // eval runs thousands of asks; it is a test, not use worth logging.
+    let command = args.iter().enumerate().find(|(i, a)| *a != "--root" && (*i == 0 || args[i - 1] != "--root")).map(|x| x.1.as_str());
+    let logged = !matches!(command, Some("eval" | "log") | None);
+    let started = std::time::Instant::now();
+    let result = run();
+    if logged {
+        let ms = started.elapsed().as_millis();
+        match &result {
+            Ok(()) => paths::log(&format!("ok {ms}ms rti {}", args.join(" "))),
+            Err(e) => paths::log(&format!("error {ms}ms rti {}: {e}", args.join(" "))),
+        }
+    }
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");

@@ -129,6 +129,14 @@ pub fn reindex(layout: &Layout) -> Result<(Record, Vec<MeetingLinks>), String> {
     Ok((rec, links))
 }
 
+/// Opens the index, building it first when there is none yet.
+pub fn open_or_build(layout: &Layout) -> Result<Connection, String> {
+    if !layout.db.exists() {
+        reindex(layout)?;
+    }
+    open(&layout.db)
+}
+
 pub fn open(db: &Path) -> Result<Connection, String> {
     if !db.exists() {
         return Err(format!("{} not found; run `rti reindex` first", db.display()));

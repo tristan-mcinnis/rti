@@ -16,12 +16,10 @@ pub struct LlmConfig {
 }
 
 /// A key from `env`, else from RTI's saved credentials
-/// (`~/Library/Application Support/RTI/credentials.json` unless `file`).
+/// (`paths::credentials()` unless `file`).
 pub fn saved_key(env: &str, file: Option<&str>, name: &str) -> Option<String> {
     std::env::var(env).ok().filter(|k| !k.trim().is_empty()).or_else(|| {
-        let home = std::env::var_os("HOME")?;
-        let default = std::path::Path::new(&home).join("Library/Application Support/RTI/credentials.json");
-        let file = file.map(std::path::PathBuf::from).unwrap_or(default);
+        let file = file.map(std::path::PathBuf::from).unwrap_or_else(crate::paths::credentials);
         let creds: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
         creds[name].as_str().map(String::from).filter(|k| !k.trim().is_empty())
     })

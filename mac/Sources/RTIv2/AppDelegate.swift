@@ -22,7 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Sync meetings now", action: #selector(syncNow), keyEquivalent: "").target = self
         menu.addItem(syncState)
-        menu.addItem(withTitle: "Choose RTI folder…", action: #selector(chooseRoot), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open RTI folder", action: #selector(openRoot), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open log", action: #selector(openLog), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -32,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.append(Hotkey(keyCode: kVK_Space, modifiers: mods, id: 1) { [weak self] in self?.toggleRecall() })
         hotkeys.append(Hotkey(keyCode: kVK_ANSI_R, modifiers: mods, id: 2) { [weak self] in self?.toggleResearch() })
 
+        let keys = Hotkey.statuses.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        Engine.log("app start: root \(Engine.root), engine \(Engine.binary() ?? "missing"), hotkeys \(keys) (0 is ok)")
         syncNow()
         syncTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             DispatchQueue.main.async { self?.syncNow() }
@@ -55,19 +58,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let first = text.split(separator: "\n").first.map(String.init) ?? text
             let time = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .short)
             self?.syncState.title = "\(time): \(first)"
+            Engine.log("app sync: \(first)")
         }
     }
 
-    @objc private func chooseRoot() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = URL(fileURLWithPath: Engine.root)
-        NSApp.activate(ignoringOtherApps: true)
-        if panel.runModal() == .OK, let url = panel.url {
-            UserDefaults.standard.set(url.path, forKey: "rtiRoot")
-            syncNow()
-        }
+    @objc private func openRoot() {
+        try? FileManager.default.createDirectory(atPath: Engine.root, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(URL(fileURLWithPath: Engine.root))
+    }
+
+    @objc private func openLog() {
+        Engine.log("app log opened")
+        NSWorkspace.shared.open(URL(fileURLWithPath: Engine.logFile))
     }
 }
