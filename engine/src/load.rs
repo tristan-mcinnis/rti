@@ -31,6 +31,8 @@ pub struct Person {
     pub org: Option<String>,
     pub emails: Vec<String>,
     pub aliases: Vec<String>,
+    /// Mail domains from the people file (`mail`), lowercase.
+    pub domains: Vec<String>,
     pub role: Option<String>,
     pub is_self: bool,
     pub colleague: bool,
@@ -107,7 +109,7 @@ impl Layout {
         };
         let work_roots = match cfg.get("work_roots").and_then(|v| v.as_array()) {
             Some(list) => list.iter().filter_map(|v| v.as_str()).map(|s| expand(root, s)).collect(),
-            None => vec![root.join("work")],
+            None => first_dir(&[root.join("work"), crate::paths::home().join("Documents/Work")], root.join("work")),
         };
         let list = |key: &str, default: Vec<PathBuf>| -> Vec<PathBuf> {
             match cfg.get(key).and_then(|v| v.as_array()) {
@@ -125,6 +127,13 @@ impl Layout {
             db: path("db", "rti.db"),
         }
     }
+}
+
+/// The first folder that exists, or the fallback. Folders inside the RTI
+/// root win, so a root that carries its own record (the eval corpus) never
+/// reads the owner's real files.
+fn first_dir(candidates: &[PathBuf], fallback: PathBuf) -> Vec<PathBuf> {
+    vec![candidates.iter().find(|p| p.is_dir()).cloned().unwrap_or(fallback)]
 }
 
 fn expand(root: &Path, raw: &str) -> PathBuf {
@@ -263,7 +272,19 @@ fn load_projects(rec: &mut Record, work_root: &Path) {
     }
 }
 
-fn load_people(rec: &mut Record, dir: &Path) {
+/// People files. Two dialects are read, both written by hand or by the
+/// owner's own tools, never by RTI:
+///
+/// - RTI's: `name`, `aliases`, `emails`, `org` (client id), `role`,
+///   `self: true`, `colleague: true`.
+/// - The owner's memory harness (`<people_dir>/first-last.md`): `aka`
+///   (aliases, list or comma separated), `mail` (a domain, or an address),
+///   `org: "[[Org Name]]"` (a wiki link), `type` (`staff` is a colleague,
+///   `self` or `me` is the owner), `brief`, `since`, `left`.
+///
+/// `org` is resolved to a client id afterwards (`resolve_orgs`), so either
+/// spelling links a person to a client.
+fn load_people(rec: &mut Record, dir: &Path, self_id: Option<&str>) {
     let mut files: Vec<PathBuf> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e == "md")).collect();
     files.sort();
@@ -271,16 +292,87 @@ fn load_people(rec: &mut Record, dir: &Path) {
         let Ok(t) = crate::paths::read_text(&f) else { continue };
         let (pfm, _) = fm::parse(&t);
         let id = f.file_stem().unwrap().to_string_lossy().to_string();
+        let kind = pfm.str("type").unwrap_or_default().to_lowercase();
+        let mut emails: Vec<String> = pfm.list("emails").into_iter().map(|e| e.to_lowercase()).collect();
+        let mut domains = Vec::new();
+        for m in pfm.list("mail").iter().flat_map(|m| m.split(',')) {
+            let m = m.trim().trim_start_matches('@').to_lowercase();
+            if m.is_empty() {
+                continue;
+            }
+            if let Some((_, d)) = m.rsplit_once('@') {
+                domains.push(d.to_string());
+                emails.push(m);
+            } else {
+                domains.push(m);
+            }
+        }
+        let mut aliases = pfm.list("aliases");
+        aliases.extend(pfm.list("aka").iter().flat_map(|a| a.split(',')).map(|a| a.trim().to_string()).filter(|a| !a.is_empty()));
         rec.people.push(Person {
             name: pfm.str("name").unwrap_or_else(|| pretty(&id)),
-            id,
-            org: pfm.str("org"),
-            emails: pfm.list("emails").into_iter().map(|e| e.to_lowercase()).collect(),
-            aliases: pfm.list("aliases"),
+            org: pfm.str("org").map(|o| wiki_target(&o)).filter(|o| !o.is_empty()),
+            emails,
+            domains,
+            aliases,
             role: pfm.str("role"),
-            is_self: pfm.flag("self"),
-            colleague: pfm.flag("colleague"),
+            is_self: pfm.flag("self") || kind == "self" || kind == "me" || self_id == Some(id.as_str()),
+            colleague: pfm.flag("colleague") || kind == "staff" || kind == "colleague",
+            id,
         });
+    }
+}
+
+/// `[[Calder Foods]]` or `[[calder-foods|Calder]]` to `Calder Foods` or
+/// `calder-foods`; plain text is returned as is.
+fn wiki_target(s: &str) -> String {
+    let s = s.trim();
+    let inner = s.strip_prefix("[[").and_then(|x| x.strip_suffix("]]")).unwrap_or(s);
+    inner.split('|').next().unwrap_or("").trim().to_string()
+}
+
+fn slug(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.trim().to_lowercase().chars() {
+        if c.is_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_matches('-').to_string()
+}
+
+/// Mail domains that say nothing about a person's company.
+const FREE_MAIL: &[&str] = &["gmail.com", "outlook.com", "hotmail.com", "icloud.com", "qq.com", "163.com", "126.com", "yahoo.com", "me.com", "foxmail.com"];
+
+/// Points each person's `org` at a client id when it names one (by id, name,
+/// alias or slug), and teaches that client its people's mail domains, so an
+/// attendee address from that domain counts as the client's. An org that
+/// names no client keeps its text: unlinked beats wrong.
+fn resolve_orgs(rec: &mut Record) {
+    for p in rec.people.iter_mut() {
+        let Some(org) = p.org.clone() else { continue };
+        let o = org.to_lowercase();
+        let hit = rec.clients.iter().find(|c| {
+            c.id == o || slug(&c.name) == slug(&org) || c.name.to_lowercase() == o || c.aliases.iter().any(|a| a.to_lowercase() == o)
+        });
+        if let Some(c) = hit {
+            p.org = Some(c.id.clone());
+        }
+    }
+    for i in 0..rec.people.len() {
+        let (Some(org), domains) = (rec.people[i].org.clone(), rec.people[i].domains.clone()) else { continue };
+        if rec.people[i].colleague || rec.people[i].is_self {
+            continue;
+        }
+        if let Some(c) = rec.clients.iter_mut().find(|c| c.id == org) {
+            for d in domains {
+                if !FREE_MAIL.contains(&d.as_str()) && !c.domains.contains(&d) {
+                    c.domains.push(d);
+                }
+            }
+        }
     }
 }
 
@@ -332,7 +424,9 @@ pub fn load(layout: &Layout) -> Record {
     for root in &layout.work_roots {
         load_projects(&mut rec, root);
     }
-    load_people(&mut rec, &layout.people_dir);
+    let self_id = layout.config.get("self").and_then(|v| v.as_str());
+    load_people(&mut rec, &layout.people_dir, self_id);
+    resolve_orgs(&mut rec);
     load_meetings(&mut rec, &layout.meetings_dir);
     rec
 }
@@ -340,6 +434,36 @@ pub fn load(layout: &Layout) -> Record {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A people file in the owner's memory-harness format links to the
+    /// client folder by its org wiki link, its aka reads as aliases, staff
+    /// is a colleague, and its mail domain becomes the client's domain.
+    #[test]
+    fn harness_people_files() {
+        let d = std::env::temp_dir().join(format!("rti-load-people-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("work/calder-foods/granola")).unwrap();
+        fs::write(d.join("work/calder-foods/client.md"), "---\nname: Calder Foods\n---\n").unwrap();
+        fs::write(d.join("work/calder-foods/granola/00-status.md"), "---\nname: Granola test\n---\n").unwrap();
+        fs::create_dir_all(d.join("people")).unwrap();
+        fs::write(d.join("people/nina-hart.md"), "---\nname: Nina Hart\naka: Nina, 妮娜\ntype: client\norg: \"[[Calder Foods]]\"\nrole: brand lead\nbrief: Owns the granola launch.\nmail: calderfoods.com\nsince: 2025-03\n---\n").unwrap();
+        fs::write(d.join("people/ana-li.md"), "---\nname: Ana Li\naka: [Ana]\ntype: staff\norg: \"[[Studio|the studio]]\"\nmail: gmail.com\nleft: 2026-01\n---\n").unwrap();
+        fs::write(d.join("people/owner-x.md"), "---\nname: Owner\n---\n").unwrap();
+        fs::write(d.join("rti.json"), r#"{"self": "owner-x"}"#).unwrap();
+        let rec = load(&Layout::for_root(&d));
+        let nina = rec.people.iter().find(|p| p.id == "nina-hart").unwrap();
+        assert_eq!(nina.org.as_deref(), Some("calder-foods"));
+        assert_eq!(nina.aliases, vec!["Nina", "妮娜"]);
+        assert!(!nina.colleague);
+        let ana = rec.people.iter().find(|p| p.id == "ana-li").unwrap();
+        assert!(ana.colleague);
+        assert_eq!(ana.org.as_deref(), Some("Studio"), "an org with no client folder keeps its text");
+        assert!(rec.people.iter().find(|p| p.id == "owner-x").unwrap().is_self);
+        let calder = rec.clients.iter().find(|c| c.id == "calder-foods").unwrap();
+        assert_eq!(calder.domains, vec!["calderfoods.com"]);
+        assert_eq!(crate::link::resolve_person(&rec.people, "妮娜").map(|p| p.id.as_str()), Some("nina-hart"));
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn fact_lines() {

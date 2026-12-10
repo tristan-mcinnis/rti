@@ -31,6 +31,22 @@ pub fn resolve_person<'a>(people: &'a [Person], who: &str) -> Option<&'a Person>
     }
     people.iter().find(|p| p.id == w || p.emails.iter().any(|e| *e == w))
         .or_else(|| people.iter().find(|p| p.name.to_lowercase() == w || p.aliases.iter().any(|a| a.to_lowercase() == w)))
+        .or_else(|| by_mail_name(people, &w))
+}
+
+/// People files that keep only a mail domain (`mail: calderfoods.com`) still
+/// match a full address: `nina.hart@calderfoods.com` is Nina Hart when the
+/// local part spells her name and the domain is hers. Exactly one match, or
+/// none.
+fn by_mail_name<'a>(people: &'a [Person], w: &str) -> Option<&'a Person> {
+    let (local, domain) = w.rsplit_once('@')?;
+    let spelled: String = local.split(['.', '_', '-']).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
+    let mut hits = people.iter().filter(|p| {
+        p.domains.iter().any(|d| d == domain)
+            && (p.name.to_lowercase() == spelled || p.aliases.iter().any(|a| a.to_lowercase() == spelled))
+    });
+    let first = hits.next()?;
+    hits.next().is_none().then_some(first)
 }
 
 fn email_domain(s: &str) -> Option<String> {
