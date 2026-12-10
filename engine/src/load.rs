@@ -89,6 +89,8 @@ pub struct Layout {
     pub hex_dirs: Vec<PathBuf>,
     /// Old RTI session archive folders to import from.
     pub rti_session_dirs: Vec<PathBuf>,
+    /// The whole `rti.json`, for settings read elsewhere (the model step).
+    pub config: serde_json::Value,
 }
 
 impl Layout {
@@ -116,6 +118,7 @@ impl Layout {
         Layout {
             hex_dirs: list("hex_dirs", &["~/Library/Application Support/hex/meetings"]),
             rti_session_dirs: list("rti_session_dirs", &[]),
+            config: cfg.clone(),
             work_roots,
             people_dir: path("people_dir", "people"),
             meetings_dir: path("meetings_dir", "meetings"),

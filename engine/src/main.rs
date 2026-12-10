@@ -6,6 +6,7 @@ mod fm;
 mod import;
 mod index;
 mod link;
+mod llm;
 mod load;
 mod research;
 mod text;
@@ -19,7 +20,8 @@ const USAGE: &str = "rti [--root DIR] <command>
   reindex                         rebuild rti.db from the files and print the links
   meetings [--project ID]         list meetings, newest first
   facts PROJECT                   list a project's facts
-  ask QUESTION [--project ID] [--json]
+  ask QUESTION [--project ID] [--json] [--llm]   --llm: one model sentence for passage answers
+  extract MEETING [--dry-run]     model pulls cited facts from a meeting into its project's facts.md
   guide MEETING [--at mm:ss] [--json]   research progress against the meeting's guide
   eval [--cases FILE] [--baseline FILE] [--write-baseline] [-v]
 
@@ -120,12 +122,19 @@ fn run() -> Result<(), String> {
         "ask" => {
             let project = args.option("--project");
             let json = args.flag("--json");
+            let use_llm = args.flag("--llm");
             let q = args.rest.join(" ");
             if q.trim().is_empty() {
                 return Err(USAGE.into());
             }
             let conn = index::open(&layout.db)?;
-            let a = ask::ask(&conn, &q, project.as_deref()).map_err(|e| e.to_string())?;
+            let mut a = ask::ask(&conn, &q, project.as_deref()).map_err(|e| e.to_string())?;
+            if use_llm && a.kind == "passage" {
+                let cfg = llm::LlmConfig::from(&layout.config).ok_or("set RTI_LLM_KEY to use --llm")?;
+                let lines = source_lines(&conn, &a.sources)?;
+                a.answer = llm::chat(&cfg, llm::ANSWER_SYSTEM, &llm::answer_prompt(&q, &lines), 200)?.trim().to_string();
+                a.kind = "passage_llm";
+            }
             if json {
                 println!("{}", serde_json::to_string(&a).map_err(|e| e.to_string())?);
             } else {
@@ -133,6 +142,36 @@ fn run() -> Result<(), String> {
                 for s in &a.sources {
                     println!("  source: {s}");
                 }
+            }
+        }
+        "extract" => {
+            let dry = args.flag("--dry-run");
+            let id = args.rest.first().cloned().ok_or(USAGE)?;
+            let (rec, links) = index::reindex(&layout)?;
+            let (m, l) = rec.meetings.iter().zip(&links).find(|(m, _)| m.id == id || m.id.starts_with(&id)).ok_or(format!("no meeting {id}"))?;
+            let project = l.project.as_ref().and_then(|p| rec.projects.iter().find(|x| &x.id == p))
+                .ok_or(format!("{} is not linked to a project; add project: to its meeting.md", m.id))?;
+            let conn = index::open(&layout.db)?;
+            let mut st = conn.prepare("SELECT id, speaker_label, text FROM utterances WHERE meeting_id = ?1
+                AND (confidence IS NULL OR confidence >= ?2) ORDER BY start_ms").map_err(|e| e.to_string())?;
+            let lines: Vec<(String, String, String)> = st.query_map(rusqlite::params![m.id, index::MIN_CONFIDENCE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .map_err(|e| e.to_string())?.flatten().collect();
+            let cfg = llm::LlmConfig::from(&layout.config).ok_or("set RTI_LLM_KEY to extract")?;
+            let reply = llm::chat(&cfg, llm::EXTRACT_SYSTEM, &llm::extract_prompt(&lines), 1500)?;
+            let ids: Vec<String> = lines.iter().map(|l| l.0.clone()).collect();
+            let (facts, dropped) = llm::parse_facts(&reply, &ids);
+            let path = project.folder.join("facts.md");
+            let existing = std::fs::read_to_string(&path).unwrap_or_default();
+            let new: Vec<String> = facts.iter().map(|(k, v, src)| format!("- {k}: {v} [src: {src}]"))
+                .filter(|line| !existing.contains(line.split(" [src:").next().unwrap())).collect();
+            for line in &new {
+                println!("{line}");
+            }
+            println!("{} new facts, {} already known, {} dropped for no valid citation{}", new.len(), facts.len() - new.len(), dropped, if dry { " (dry run)" } else { "" });
+            if !dry && !new.is_empty() {
+                let sep = if existing.is_empty() || existing.ends_with('\n') { "" } else { "\n" };
+                std::fs::write(&path, format!("{existing}{sep}{}\n", new.join("\n"))).map_err(|e| e.to_string())?;
+                index::reindex(&layout)?;
             }
         }
         "guide" => {
@@ -171,6 +210,26 @@ fn run() -> Result<(), String> {
         _ => return Err(USAGE.into()),
     }
     Ok(())
+}
+
+/// (id, speaker, text) for the given utterance ids and the line either side
+/// of each, in transcript order, so the model sees what a line answers.
+fn source_lines(conn: &rusqlite::Connection, ids: &[String]) -> Result<Vec<(String, String, String)>, String> {
+    let mut rows: Vec<i64> = Vec::new();
+    for id in ids {
+        let Ok((rowid, meeting)) = conn.query_row("SELECT rowid, meeting_id FROM utterances WHERE id = ?1", [id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) else { continue };
+        let mut st = conn.prepare("SELECT rowid FROM utterances WHERE meeting_id = ?1 AND rowid BETWEEN ?2 - 1 AND ?2 + 1").map_err(|e| e.to_string())?;
+        rows.extend(st.query_map(rusqlite::params![meeting, rowid], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())?.flatten());
+    }
+    rows.sort();
+    rows.dedup();
+    let mut out = Vec::new();
+    for r in rows {
+        if let Ok(row) = conn.query_row("SELECT id, speaker_label, text FROM utterances WHERE rowid = ?1", [r], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))) {
+            out.push(row);
+        }
+    }
+    Ok(out)
 }
 
 /// Loads a meeting, finds its guide (front matter `guide:`, relative to the
