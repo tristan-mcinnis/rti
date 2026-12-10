@@ -1,0 +1,4 @@
+- cities | how many cities: 4 (Leeds, Bristol, Glasgow, Cardiff) [src: 2027-01-14-1000-hex-e2e001@00:06]
+- sample | sample size | respondents: 800 [src: 2027-01-14-1000-hex-e2e001@00:20]
+- incentive: £25 per respondent [src: 2027-01-14-1000-hex-e2e001@00:32]
+- debrief | debrief date: 12 March [src: 2027-01-14-1000-hex-e2e001@00:42]

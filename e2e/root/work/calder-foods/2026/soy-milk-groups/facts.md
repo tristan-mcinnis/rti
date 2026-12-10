@@ -1,0 +1,3 @@
+- cities | how many cities | 几个城市 | 城市: 3 (Shanghai, Chengdu, Hangzhou) [src: 2027-01-15-1100-hex-e2e002@00:06]
+- group size | people per group | 每组 | 几个人: 8 [src: 2027-01-15-1100-hex-e2e002@00:13]
+- price | acceptable price | 价格: 5 yuan a bottle [src: 2027-01-15-1100-hex-e2e002@00:32]
