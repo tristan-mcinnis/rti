@@ -39,14 +39,19 @@ checked again.
   work/<client>/<year>/<project>/
       00-status.md             front matter: name, aliases; a "## Facts" section
       facts.md                 more facts, usually written after calls
-  people/<id>.md               front matter: name, org (client folder), emails, aliases, role, self, colleague
+  people/<id>.md               front matter: name, org (client folder), emails, aliases, role, self, colleague;
+                               or the memory-harness keys: aka, mail (domain), org "[[Org]]", type (staff, self), brief, since, left
   meetings/**/<meeting>/
       meeting.md               front matter: id, title, kind, started, duration_min, attendees, project?, speakers?
       transcript.md            lines: [mm:ss] Label: text, or [mm:ss] Label (0.62): text with confidence
 ```
 
-`work_roots` defaults to `<root>/work`; point it at `~/Documents/Work` to read
-the real project folders in place (read only).
+`work_roots` defaults to `<root>/work`, else `~/Documents/Work`, read in
+place (read only). `people_dir` defaults to `<root>/people`; the owner's
+`rti.json` points it at their people files (docs/personal-setup.md). `"self": "<person id>"` in `rti.json` names the owner when their
+people file has no `type: self`. A person's `org` wiki link resolves to the
+client folder whose id, name or alias it names, and their `mail` domain then
+counts as that client's (free-mail domains excluded).
 
 A fact is one line: `- cities | markets | 城市: 2 (Shanghai, Chengdu) [src: <meeting id>@04:10]`.
 Keys before the colon are alternatives. A source of the form

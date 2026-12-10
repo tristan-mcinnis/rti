@@ -83,6 +83,24 @@ RTI tells Soniox the call type, project, calendar title and participant names, o
 
 The upgrade script is `~/skills/file-transcriber/scripts/transcribe-soniox.py`. RTI calls it with English and Chinese hints and uses the one Soniox key for both lanes. The script reads that key from 1Password first and uses the key RTI passes only when 1Password fails. The Aliyun option was removed on 2026-09-26.
 
+## RTI v2 engine
+
+The engine reads `~/RTI/rti.json`. On this Mac it reads the people files and
+work folders in place, read only:
+
+```json
+{
+  "people_dir": "~/memory/people",
+  "work_roots": ["~/Documents/Work"],
+  "self": "<your people file id>"
+}
+```
+
+`work_roots` already defaults to `~/Documents/Work`. People files keep the
+memory-harness keys (`aka`, `mail` domain, `org: "[[Org]]"`, `type: staff`,
+`brief`, `since`, `left`); the engine reads them as they are and never
+writes them. The `/meeting` skill stays the only writer of meeting notes.
+
 ## Installing on this Mac
 
 `scripts/install-local.sh` builds Release, re-signs the app with the Apple Development certificate, and replaces `/Applications/RTI.app`.
