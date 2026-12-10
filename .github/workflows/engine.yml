@@ -18,6 +18,8 @@ concurrency:
 jobs:
   eval:
     runs-on: ubuntu-latest
+    env:
+      RUSTFLAGS: -D warnings
     defaults:
       run:
         working-directory: engine

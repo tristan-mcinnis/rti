@@ -3,6 +3,7 @@
 mod ask;
 mod eval;
 mod fm;
+mod import;
 mod index;
 mod link;
 mod load;
@@ -14,6 +15,7 @@ use std::process::ExitCode;
 
 const USAGE: &str = "rti [--root DIR] <command>
 
+  sync [--dry-run]                import new or changed Hex meetings and old RTI sessions, then reindex
   reindex                         rebuild rti.db from the files and print the links
   meetings [--project ID]         list meetings, newest first
   facts PROJECT                   list a project's facts
@@ -67,6 +69,18 @@ fn run() -> Result<(), String> {
     let layout = load::Layout::for_root(&args.root);
     let cmd = if args.rest.is_empty() { String::new() } else { args.rest.remove(0) };
     match cmd.as_str() {
+        "sync" => {
+            let dry = args.flag("--dry-run");
+            let r = import::sync(&layout.meetings_dir, &layout.hex_dirs, &layout.rti_session_dirs, dry);
+            for s in &r.skipped {
+                eprintln!("skipped {s}");
+            }
+            println!("{} created, {} updated, {} unchanged, {} skipped{}", r.created, r.updated, r.unchanged, r.skipped.len(), if dry { " (dry run)" } else { "" });
+            if !dry {
+                let (rec, _) = index::reindex(&layout)?;
+                println!("{} meetings indexed -> {}", rec.meetings.len(), layout.db.display());
+            }
+        }
         "reindex" => {
             let (rec, links) = index::reindex(&layout)?;
             for w in &rec.warnings {

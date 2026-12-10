@@ -85,6 +85,10 @@ pub struct Layout {
     pub people_dir: PathBuf,
     pub meetings_dir: PathBuf,
     pub db: PathBuf,
+    /// Hex Meetings folders to import from (`rti sync`).
+    pub hex_dirs: Vec<PathBuf>,
+    /// Old RTI session archive folders to import from.
+    pub rti_session_dirs: Vec<PathBuf>,
 }
 
 impl Layout {
@@ -103,7 +107,15 @@ impl Layout {
             Some(list) => list.iter().filter_map(|v| v.as_str()).map(|s| expand(root, s)).collect(),
             None => vec![root.join("work")],
         };
+        let list = |key: &str, default: &[&str]| -> Vec<PathBuf> {
+            match cfg.get(key).and_then(|v| v.as_array()) {
+                Some(l) => l.iter().filter_map(|v| v.as_str()).map(|s| expand(root, s)).collect(),
+                None => default.iter().map(|s| expand(root, s)).filter(|p| p.is_dir()).collect(),
+            }
+        };
         Layout {
+            hex_dirs: list("hex_dirs", &["~/Library/Application Support/hex/meetings"]),
+            rti_session_dirs: list("rti_session_dirs", &[]),
             work_roots,
             people_dir: path("people_dir", "people"),
             meetings_dir: path("meetings_dir", "meetings"),
