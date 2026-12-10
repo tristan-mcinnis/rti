@@ -1,6 +1,7 @@
 //! RTI for Windows: a tray icon over the `rti` engine, the Windows twin of
 //! `RTI v2.app`. Ctrl+Alt+Space asks, Ctrl+Alt+R shows research progress,
-//! and meetings sync from Hex every ten minutes. Plain Win32, no framework:
+//! and meetings sync from Hex every ten minutes. Start and Stop meeting run
+//! Hex's own `hex meetings record|stop`: Hex records, RTI never does. Plain Win32, no framework:
 //! it calls `rti.exe` (installed beside it) for everything and keeps no
 //! state of its own. Its own events go to the same log as the engine's.
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -47,6 +48,8 @@ mod win {
     const MENU_LOG: usize = 103;
     const MENU_FOLDER: usize = 104;
     const MENU_QUIT: usize = 105;
+    const MENU_START: usize = 106;
+    const MENU_STOP: usize = 107;
     const HOTKEY_ASK: i32 = 1;
     const HOTKEY_RESEARCH: i32 = 2;
     const TIMER_SYNC: usize = 1;
@@ -58,6 +61,7 @@ mod win {
         Answer { turn: u32, question: String, json: Result<String, String>, refined: bool, started: std::time::Instant },
         Live(String),
         Sync(String),
+        Hex(String),
     }
 
     struct Ui {
@@ -69,6 +73,8 @@ mod win {
         research_text: HWND,
         turn: u32,
         sync_state: String,
+        /// The Ask box is asking for a meeting title instead of a question.
+        naming_meeting: bool,
     }
 
     static mut UI: Ui = Ui {
@@ -80,6 +86,7 @@ mod win {
         research_text: std::ptr::null_mut(),
         turn: 0,
         sync_state: String::new(),
+        naming_meeting: false,
     };
 
     fn ui() -> &'static mut Ui {
@@ -133,6 +140,54 @@ mod win {
         String::from_utf16_lossy(&buf[..n.max(0) as usize])
     }
 
+    /// Hex's command line: `hex.com` is its console front end on Windows
+    /// (on PATH after Hex's installer); `hex.exe` is the app itself.
+    fn hex(args: &[&str]) -> String {
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default();
+        let candidates = [PathBuf::from("hex.com"), local.join("Programs/hex/hex.com"), local.join("hex/hex.com"), PathBuf::from("hex.exe")];
+        for bin in candidates {
+            match Command::new(&bin).args(args).creation_flags(CREATE_NO_WINDOW).output() {
+                Ok(out) => {
+                    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+                    let text = text.trim();
+                    return if out.status.success() {
+                        format!("Hex: {}", if text.is_empty() { "done" } else { text })
+                    } else if text.contains("meetings.enabled") || text.contains("enabled") {
+                        format!("Hex Meetings is off. Turn it on once with: hex settings set meetings.enabled true\n({text})")
+                    } else {
+                        format!("Hex said: {text}")
+                    };
+                }
+                Err(_) => continue,
+            }
+        }
+        "Hex was not found. Install Hex, or check that `hex` runs in a terminal.".into()
+    }
+
+    fn run_hex(args: Vec<String>) {
+        paths::log(&format!("app hex {}", args.join(" ")));
+        std::thread::spawn(move || {
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            post(Done::Hex(hex(&refs)));
+        });
+    }
+
+    /// Start meeting: the Ask box takes the title (the project's name in it
+    /// is how RTI links the meeting), then Return starts Hex recording.
+    fn name_meeting() {
+        let u = ui();
+        u.naming_meeting = true;
+        set_text(u.input, "");
+        set_text(u.answer, "Type the meeting title, with the project's name in it, and press Return to start recording in Hex.");
+        set_text(u.detail, "");
+        unsafe {
+            if IsWindowVisible(u.recall) == 0 {
+                toggle(u.recall, u.input);
+            }
+            SetFocus(u.input);
+        }
+    }
+
     fn ask(question: String, llm: bool, turn: u32, started: std::time::Instant) {
         std::thread::spawn(move || {
             let mut args = vec!["ask", question.as_str(), "--json"];
@@ -148,6 +203,13 @@ mod win {
         let u = ui();
         let question = get_text(u.input).trim().to_string();
         if question.is_empty() {
+            return;
+        }
+        if u.naming_meeting {
+            u.naming_meeting = false;
+            set_text(u.answer, "Starting the recording in Hex…");
+            set_text(u.input, "");
+            run_hex(vec!["meetings".into(), "record".into(), "--title".into(), question]);
             return;
         }
         u.turn += 1;
@@ -200,6 +262,13 @@ mod win {
         }
     }
 
+    /// Shows the window if hidden; never hides it.
+    fn toggle_shown(hwnd: HWND, focus: HWND) {
+        if unsafe { IsWindowVisible(hwnd) } == 0 {
+            toggle(hwnd, focus);
+        }
+    }
+
     fn toggle_research() {
         let u = ui();
         let was_open = unsafe { IsWindowVisible(u.research) } != 0;
@@ -238,6 +307,9 @@ mod win {
             add(MENU_ASK, "Ask…\tCtrl+Alt+Space");
             add(MENU_RESEARCH, "Research view\tCtrl+Alt+R");
             AppendMenuW(menu, MF_SEPARATOR, 0, null());
+            add(MENU_START, "Start meeting (Hex)…");
+            add(MENU_STOP, "Stop meeting (Hex)");
+            AppendMenuW(menu, MF_SEPARATOR, 0, null());
             add(MENU_SYNC, "Sync meetings now");
             AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, w(&ui().sync_state).as_ptr());
             add(MENU_FOLDER, "Open RTI folder");
@@ -261,6 +333,12 @@ mod win {
             MENU_LOG => open(&paths::log_file()),
             MENU_FOLDER => open(&root()),
             MENU_QUIT => unsafe { DestroyWindow(u.recall); },
+            MENU_START => name_meeting(),
+            MENU_STOP => {
+                toggle_shown(u.recall, u.input);
+                set_text(u.answer, "Stopping the recording; Hex transcribes it, then RTI syncs it.");
+                run_hex(vec!["meetings".into(), "stop".into()]);
+            }
             _ => {}
         }
     }
@@ -289,6 +367,7 @@ mod win {
                 match id as i32 {
                     IDOK => submit(),
                     IDCANCEL => {
+                        ui().naming_meeting = false;
                         ShowWindow(hwnd, SW_HIDE);
                     }
                     _ => command(id),
@@ -297,7 +376,10 @@ mod win {
             }
             WM_TIMER => {
                 match wp {
-                    TIMER_SYNC => sync(),
+                    TIMER_SYNC => {
+                        sync();
+                        SetTimer(hwnd, TIMER_SYNC, 600_000, None);
+                    }
                     TIMER_LIVE => refresh_live(),
                     _ => {}
                 }
@@ -308,6 +390,13 @@ mod win {
                 match *done {
                     Done::Answer { turn, question, json, refined, started } => show_answer(turn, question, json, refined, started),
                     Done::Live(text) => set_text(ui().research_text, &text),
+                    Done::Hex(text) => {
+                        paths::log(&format!("app {text}"));
+                        set_text(ui().answer, &text);
+                        // A stopped meeting is ready to import once Hex
+                        // finishes transcribing; sync again in a minute.
+                        SetTimer(hwnd, TIMER_SYNC, 60_000, None);
+                    }
                     Done::Sync(line) => {
                         paths::log(&format!("app sync: {line}"));
                         ui().sync_state = line;
