@@ -1,0 +1,96 @@
+name: e2e
+
+# End to end with real speech recognition: macOS `say` speaks the invented
+# calls in e2e/calls.json (English and Mandarin), Hex transcribes each line
+# with Cohere Transcribe 2 Nano (unmodified, its released Linux build), and
+# rti syncs, links and answers. Each condition is scored: a perfect
+# transcript, clean speech, and noisy telephone-band speech. See e2e/README.md.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['e2e/**', 'engine/src/**', '.github/workflows/e2e.yml']
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  speak:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Speak every line
+        run: python3 e2e/make_audio.py e2e-audio
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-audio
+          path: e2e-audio/
+          retention-days: 7
+
+  transcribe-and-score:
+    needs: speak
+    runs-on: ubuntu-latest
+    env:
+      MODEL_URL: https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf
+      MODEL_SHA256: 2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-audio
+          path: e2e-audio
+      - name: Install Hex (released Linux build, unmodified)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 libasound2t64 >/dev/null || true
+          curl -fsSL https://anoma.ly/hex/files/install-linux.sh -o install-linux.sh
+          sh install-linux.sh
+          ~/.local/bin/hex --version || true
+      - name: Install the speech model
+        run: |
+          curl -fsSL -o nano.gguf "$MODEL_URL"
+          echo "$MODEL_SHA256  nano.gguf" | sha256sum -c
+          ~/.local/bin/hex model import nano.gguf --name nano | tee import.txt
+          grep -o 'custom-[A-Za-z0-9_-]*' import.txt | head -1 > model-id.txt
+          echo "model: $(cat model-id.txt)"
+          ~/.local/bin/hex model check "$(cat model-id.txt)" || true
+      - name: Transcribe every line
+        run: |
+          id=$(cat model-id.txt)
+          python3 - <<'PY'
+          import json, subprocess, time
+          from pathlib import Path
+          calls = json.loads(Path("e2e/calls.json").read_text(encoding="utf-8"))
+          model = Path("model-id.txt").read_text().strip()
+          hex = str(Path.home() / ".local/bin/hex")
+          total, n = 0.0, 0
+          for cond in ("clean", "degraded"):
+              for m in calls["meetings"]:
+                  for i in range(len(m["lines"])):
+                      wav = Path("e2e-audio") / cond / m["hex_id"] / f"{i}.wav"
+                      t = time.time()
+                      p = subprocess.run([hex, "model", "transcribe", str(wav), "--model", model, "--language", m["language"]],
+                                         capture_output=True, text=True, timeout=300)
+                      total += time.time() - t
+                      n += 1
+                      out = Path("e2e-tx") / cond / m["hex_id"] / f"{i}.txt"
+                      out.parent.mkdir(parents=True, exist_ok=True)
+                      out.write_text(p.stdout.strip() if p.returncode == 0 else "", encoding="utf-8")
+                      print(cond, m["hex_id"], i, repr(p.stdout.strip()[:80]), p.stderr.strip()[-200:] if p.returncode else "")
+          print(f"{n} lines, {total / max(1, n):.1f} s a line including model load")
+          PY
+      - name: Build rti
+        working-directory: engine
+        run: cargo build --release --locked
+      - name: Score
+        run: |
+          python3 e2e/score.py engine/target/release/rti e2e-tx e2e-results
+          { echo '### End to end (Hex transcription, rti recall)'; cat e2e-results/results.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: |
+            e2e-tx/
+            e2e-results/results.*
+          retention-days: 14

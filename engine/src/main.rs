@@ -297,7 +297,7 @@ fn progress_for(rec: &load::Record, m: &load::Meeting, at: Option<i64>) -> Resul
     let path = [Some(std::path::PathBuf::from(&g)), project_dir.map(|d| d.join(&g)), Some(m.folder.join(&g))]
         .into_iter().flatten().find(|p| p.is_file())
         .ok_or(format!("no guide for {}: link it to a project with a guide.md, or pass --guide", m.id))?;
-    let guide = research::parse_guide(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?);
+    let guide = research::parse_guide(&paths::read_text(&path).map_err(|e| e.to_string())?);
     Ok(research::progress(&guide, &m.utterances, at))
 }
 

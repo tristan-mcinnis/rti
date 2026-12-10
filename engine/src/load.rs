@@ -97,7 +97,7 @@ impl Layout {
     /// `<root>/rti.json` may name other folders; every path is relative to
     /// the root unless absolute.
     pub fn for_root(root: &Path) -> Layout {
-        let cfg: serde_json::Value = fs::read_to_string(root.join("rti.json"))
+        let cfg: serde_json::Value = crate::paths::read_text(root.join("rti.json"))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or(serde_json::Value::Null);
@@ -224,7 +224,7 @@ pub fn parse_transcript(text: &str) -> Vec<Utterance> {
 fn load_projects(rec: &mut Record, work_root: &Path) {
     for client_dir in dirs(work_root) {
         let client_id = name(&client_dir);
-        let (cfm, _) = fs::read_to_string(client_dir.join("client.md")).map(|t| fm::parse(&t)).unwrap_or_default();
+        let (cfm, _) = crate::paths::read_text(client_dir.join("client.md")).map(|t| fm::parse(&t)).unwrap_or_default();
         rec.clients.push(Client {
             id: client_id.clone(),
             name: cfm.str("name").unwrap_or_else(|| pretty(&client_id)),
@@ -243,12 +243,12 @@ fn load_projects(rec: &mut Record, work_root: &Path) {
         }
         for folder in candidates {
             let status_path = folder.join("00-status.md");
-            let Ok(status) = fs::read_to_string(&status_path) else { continue };
+            let Ok(status) = crate::paths::read_text(&status_path) else { continue };
             let (pfm, body) = fm::parse(&status);
             let id = name(&folder);
             let status_line = body.lines().find_map(|l| l.strip_prefix("Status:").map(|s| s.trim().to_string()));
             rec.facts.extend(parse_facts(&id, &facts_section(&body), "00-status.md"));
-            if let Ok(extra) = fs::read_to_string(folder.join("facts.md")) {
+            if let Ok(extra) = crate::paths::read_text(folder.join("facts.md")) {
                 rec.facts.extend(parse_facts(&id, &extra, "facts.md"));
             }
             rec.projects.push(Project {
@@ -268,7 +268,7 @@ fn load_people(rec: &mut Record, dir: &Path) {
         .filter(|p| p.extension().is_some_and(|e| e == "md")).collect();
     files.sort();
     for f in files {
-        let Ok(t) = fs::read_to_string(&f) else { continue };
+        let Ok(t) = crate::paths::read_text(&f) else { continue };
         let (pfm, _) = fm::parse(&t);
         let id = f.file_stem().unwrap().to_string_lossy().to_string();
         rec.people.push(Person {
@@ -300,13 +300,13 @@ fn load_meetings(rec: &mut Record, dir: &Path) {
     find_meeting_files(dir, &mut files);
     for f in files {
         let folder = f.parent().unwrap().to_path_buf();
-        let Ok(t) = fs::read_to_string(&f) else {
+        let Ok(t) = crate::paths::read_text(&f) else {
             rec.warnings.push(format!("unreadable {}", f.display()));
             continue;
         };
         let (mfm, _) = fm::parse(&t);
         let id = mfm.str("id").unwrap_or_else(|| name(&folder));
-        let utterances = fs::read_to_string(folder.join("transcript.md")).map(|t| parse_transcript(&t)).unwrap_or_default();
+        let utterances = crate::paths::read_text(folder.join("transcript.md")).map(|t| parse_transcript(&t)).unwrap_or_default();
         if utterances.is_empty() {
             rec.warnings.push(format!("{id}: no transcript lines"));
         }

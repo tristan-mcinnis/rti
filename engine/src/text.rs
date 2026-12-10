@@ -62,7 +62,7 @@ const STOP: &[&str] = &[
     "concern", "mention", "think", "thought",
 ];
 
-const CJK_STOP: &str = "的了吗呢吧啊么是在有个这那们什怎哪为几说就都也还和与对";
+pub const CJK_STOP: &str = "的了吗呢吧啊么是在有个这那们什怎哪为几说就都也还和与对";
 
 pub fn is_stop(token: &str) -> bool {
     STOP.contains(&token)
@@ -187,16 +187,13 @@ mod tests {
 }
 
 /// The numbers a text states, as digit strings: "2,400" is 2400, and number
-/// words (English up to ninety-nine, Chinese up to 九十九) count too, so a
-/// fact's "4" matches a line that says "four" or "四".
+/// words count too (English and Chinese, cardinals and English ordinals), so
+/// a fact's "800" matches a line that says "eight hundred" or "八百", and
+/// "12 March" matches "the twelfth of March".
 pub fn numbers(text: &str) -> Vec<String> {
-    const EN: [&str; 20] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
-    const TENS: [&str; 8] = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-    const ZH: [char; 10] = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
     let mut out = Vec::new();
-    let mut digits = String::new();
     let chars: Vec<char> = text.chars().collect();
+    let mut digits = String::new();
     for (i, &c) in chars.iter().enumerate() {
         let joins = c == ',' && !digits.is_empty() && chars.get(i + 1).is_some_and(|d| d.is_ascii_digit());
         if c.is_ascii_digit() {
@@ -208,41 +205,96 @@ pub fn numbers(text: &str) -> Vec<String> {
     if !digits.is_empty() {
         out.push(digits);
     }
+    out.extend(english_numbers(text));
+    out.extend(chinese_numbers(&chars));
+    out
+}
+
+fn english_word(w: &str) -> Option<(u64, bool)> {
+    const UNITS: [&str; 20] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+    const ORDINALS: [&str; 20] = ["zeroth", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+        "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth"];
+    const TENS: [&str; 8] = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+    const TENTHS: [&str; 8] = ["twentieth", "thirtieth", "fortieth", "fiftieth", "sixtieth", "seventieth", "eightieth", "ninetieth"];
+    // (value, is a unit or teen)
+    if let Some(n) = UNITS.iter().position(|x| *x == w).or_else(|| ORDINALS.iter().position(|x| *x == w)) {
+        return Some((n as u64, true));
+    }
+    TENS.iter().position(|x| *x == w).or_else(|| TENTHS.iter().position(|x| *x == w)).map(|t| ((t as u64 + 2) * 10, false))
+}
+
+fn english_numbers(text: &str) -> Vec<String> {
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
-    let mut i = 0;
-    while i < words.len() {
-        if let Some(t) = TENS.iter().position(|w| *w == words[i]) {
-            let unit = words.get(i + 1).and_then(|w| EN[1..10].iter().position(|x| x == w)).map(|u| u + 1);
-            out.push(((t + 2) * 10 + unit.unwrap_or(0)).to_string());
-            i += 1 + unit.is_some() as usize;
-            continue;
+    let mut out = Vec::new();
+    let (mut total, mut current, mut open, mut last_unit) = (0u64, 0u64, false, false);
+    let mut flush = |total: &mut u64, current: &mut u64, open: &mut bool| {
+        if *open {
+            out.push((*total + *current).to_string());
         }
-        if let Some(n) = EN.iter().position(|w| *w == words[i]) {
-            out.push(n.to_string());
-        }
-        i += 1;
-    }
-    // 两 is two; 十 alone is ten, 二十 twenty, 十五 fifteen, 二十五 twenty-five.
-    let zh: Vec<Option<usize>> = chars.iter().map(|c| if *c == '两' { Some(2) } else { ZH.iter().position(|z| z == c) }).collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let tens_at = |j: usize| chars.get(j) == Some(&'十');
-        if let Some(d) = zh[i] {
-            if tens_at(i + 1) {
-                let unit = zh.get(i + 2).copied().flatten();
-                out.push((d * 10 + unit.unwrap_or(0)).to_string());
-                i += 2 + unit.is_some() as usize;
-                continue;
+        (*total, *current, *open) = (0, 0, false);
+    };
+    for w in words {
+        if let Some((n, unit)) = english_word(w) {
+            // "one two" is two numbers; "twenty five" is one.
+            if open && (last_unit || (unit && current % 10 != 0) || (!unit && current % 100 != 0)) {
+                flush(&mut total, &mut current, &mut open);
             }
-            out.push(d.to_string());
-        } else if chars[i] == '十' {
-            let unit = zh.get(i + 1).copied().flatten();
-            out.push((10 + unit.unwrap_or(0)).to_string());
-            i += 1 + unit.is_some() as usize;
-            continue;
+            current += n;
+            open = true;
+            last_unit = unit;
+        } else if open && w == "hundred" {
+            current = current.max(1) * 100;
+            last_unit = false;
+        } else if open && (w == "thousand" || w == "million") {
+            total += current.max(1) * if w == "thousand" { 1000 } else { 1_000_000 };
+            current = 0;
+            last_unit = false;
+        } else if !(open && w == "and") {
+            flush(&mut total, &mut current, &mut open);
         }
-        i += 1;
+    }
+    flush(&mut total, &mut current, &mut open);
+    out
+}
+
+fn chinese_numbers(chars: &[char]) -> Vec<String> {
+    const ZH: [char; 10] = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    let digit = |c: char| if c == '两' { Some(2) } else { ZH.iter().position(|z| *z == c).map(|d| d as u64) };
+    let scale = |c: char| match c {
+        '十' => Some(10),
+        '百' => Some(100),
+        '千' => Some(1000),
+        '万' => Some(10_000),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    let (mut total, mut section, mut pending, mut open) = (0u64, 0u64, None::<u64>, false);
+    for &c in chars.iter().chain(std::iter::once(&' ')) {
+        if let Some(d) = digit(c) {
+            if let Some(p) = pending {
+                // 一二 is two numbers.
+                out.push((total + section + p).to_string());
+                (total, section) = (0, 0);
+            }
+            pending = Some(d);
+            open = true;
+        } else if let Some(m) = scale(c) {
+            let n = pending.take().unwrap_or(1);
+            if m == 10_000 {
+                total = (total + section + n) * m;
+                section = 0;
+            } else {
+                section += n * m;
+            }
+            open = true;
+        } else {
+            if open {
+                out.push((total + section + pending.unwrap_or(0)).to_string());
+            }
+            (total, section, pending, open) = (0, 0, None, false);
+        }
     }
     out
 }
@@ -260,5 +312,13 @@ mod number_tests {
         assert!(numbers("二十五位").contains(&"25".to_string()));
         assert!(numbers("十五").contains(&"15".to_string()));
         assert!(numbers("someone said nothing").is_empty());
+        assert!(numbers("we raised it to eight hundred respondents").contains(&"800".to_string()));
+        assert!(numbers("two thousand four hundred").contains(&"2400".to_string()));
+        assert!(numbers("on the twelfth of March").contains(&"12".to_string()));
+        assert!(numbers("twenty five pounds").contains(&"25".to_string()));
+        assert!(numbers("八百人，两千五百块，一万二千").contains(&"800".to_string()));
+        assert!(numbers("两千五百块").contains(&"2500".to_string()));
+        assert!(numbers("一万二千").contains(&"12000".to_string()));
+        assert!(numbers("五块钱一瓶").contains(&"5".to_string()));
     }
 }

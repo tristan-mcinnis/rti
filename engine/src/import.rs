@@ -76,7 +76,7 @@ fn read_hex_as(dir: &Path, live: bool) -> Result<Imported, String> {
     // A finished meeting has its published transcript; a live one only the
     // rolling snapshot (entry lines among coverage lines).
     let file = if live { "transcript.rolling.ndjson" } else { "transcript.ndjson" };
-    let text = fs::read_to_string(dir.join(file)).map_err(|_| format!("no {file}"))?;
+    let text = crate::paths::read_text(dir.join(file)).map_err(|_| format!("no {file}"))?;
     let mut lines = Vec::new();
     for l in text.lines().filter(|l| !l.trim().is_empty()) {
         let Ok(e) = serde_json::from_str::<Value>(l) else { continue };
@@ -132,7 +132,7 @@ pub fn read_rti_session(dir: &Path) -> Result<Imported, String> {
     }
     let meta = read_json(&dir.join("session.json")).unwrap_or(Value::Null);
     let transcript = ["transcript.upgraded.md", "transcript.md"].iter()
-        .find_map(|f| fs::read_to_string(dir.join(f)).ok()).ok_or("no transcript")?;
+        .find_map(|f| crate::paths::read_text(dir.join(f)).ok()).ok_or("no transcript")?;
     let mut lines = parse_rti_transcript(&transcript);
     if lines.is_empty() {
         return Err("empty transcript".into());
@@ -159,7 +159,7 @@ pub fn read_rti_session(dir: &Path) -> Result<Imported, String> {
     }
     speakers.sort();
     let title = meta["calendarTitle"].as_str().map(String::from)
-        .or_else(|| fs::read_to_string(dir.join("title.txt")).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()))
+        .or_else(|| crate::paths::read_text(dir.join("title.txt")).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()))
         .unwrap_or_else(|| format!("Session {name}"));
     let kind = meta["mode"].as_str().map(|m| match m {
         "research" | "personal" | "internal" => m.to_string(),

@@ -101,3 +101,12 @@ pub fn iso_utc(ms: i64) -> String {
     let t = secs.rem_euclid(86_400);
     format!("{y:04}-{mo:02}-{d:02}T{:02}:{:02}:{:02}Z", t / 3600, (t % 3600) / 60, t % 60)
 }
+
+/// Reads a text file as the engine expects it: Windows line endings (CRLF,
+/// as Git and Notepad write them on Windows) and a UTF-8 byte order mark
+/// are normalised away.
+pub fn read_text(path: impl AsRef<std::path::Path>) -> std::io::Result<String> {
+    let text = std::fs::read_to_string(path)?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    Ok(if text.contains('\r') { text.replace("\r\n", "\n") } else { text.to_string() })
+}

@@ -110,7 +110,7 @@ pub fn meeting_dir(meetings_dir: &Path, id: &str) -> Option<PathBuf> {
 
 /// The folder a meeting was imported from, by its `source:` line.
 pub fn source_dir(meeting: &Path, hex_dirs: &[PathBuf], rti_dirs: &[PathBuf]) -> Result<PathBuf, String> {
-    let md = fs::read_to_string(meeting.join("meeting.md")).map_err(|e| e.to_string())?;
+    let md = crate::paths::read_text(meeting.join("meeting.md")).map_err(|e| e.to_string())?;
     let source = md.lines().find_map(|l| l.strip_prefix("source:")).map(str::trim).ok_or("meeting.md has no source")?;
     let found = if let Some(id) = source.strip_prefix("hex:") {
         hex_dirs.iter().map(|d| d.join(id)).find(|p| p.is_dir())

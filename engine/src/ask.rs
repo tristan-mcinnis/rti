@@ -80,7 +80,28 @@ fn without_phrases(terms: Vec<Term>, phrases: &[String]) -> Vec<Term> {
 }
 
 /// The best fact: (value, source, verified, why).
-fn fact_answer(conn: &Connection, project: Option<&str>, terms: &[Term]) -> rusqlite::Result<Option<(String, String, bool, String)>> {
+/// How many things the question asks beyond the key: English words left
+/// over, plus each run of Chinese characters the key and the project's name
+/// do not cover (a run is roughly one word, since Chinese has no spaces).
+fn uncovered(question: &str, terms: &[Term], key: &str, kt: &[Term]) -> usize {
+    let words = terms.iter().filter(|t| matches!(t, Term::Word(_)) && !kt.contains(t)).count();
+    let covered: Vec<char> = kt.iter().filter_map(|t| match t { Term::Cjk(p) => Some(p), _ => None })
+        .flat_map(|p| p.chars().filter(|c| *c != ' ')).chain(key.chars()).collect();
+    let in_terms: Vec<char> = terms.iter().filter_map(|t| match t { Term::Cjk(p) => Some(p), _ => None })
+        .flat_map(|p| p.chars().filter(|c| *c != ' ')).collect();
+    let mut runs = 0;
+    let mut open = false;
+    for c in question.chars() {
+        let counts = crate::text::is_cjk(c) && !crate::text::CJK_STOP.contains(c) && in_terms.contains(&c) && !covered.contains(&c);
+        if counts && !open {
+            runs += 1;
+        }
+        open = counts;
+    }
+    words + runs
+}
+
+fn fact_answer(conn: &Connection, project: Option<&str>, question: &str, all: &[Term], terms: &[Term]) -> rusqlite::Result<Option<(String, String, bool, String)>> {
     let mut st = conn.prepare("SELECT keys, value, source, project_id, verified, why FROM facts WHERE ?1 IS NULL OR project_id = ?1")?;
     let rows: Vec<(String, String, String, String, bool, String)> = st
         .query_map(params![project], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
@@ -89,12 +110,14 @@ fn fact_answer(conn: &Connection, project: Option<&str>, terms: &[Term]) -> rusq
     for (keys, value, source, pid, verified, why) in rows {
         for key in keys.split(" | ") {
             let kt = query_terms(key);
-            if kt.is_empty() || !kt.iter().all(|t| terms.contains(t)) {
+            // Every key term must be asked, counting the project's own name
+            // ("groups" in "the soy milk groups" still asks about groups).
+            if kt.is_empty() || !kt.iter().all(|t| all.contains(t)) {
                 continue;
             }
             // The key must be what the question is about, not one word of a
-            // longer question: at most one content term left uncovered.
-            if terms.iter().filter(|t| !kt.contains(t)).count() > 1 {
+            // longer question: at most one thing left uncovered.
+            if uncovered(question, terms, key, &kt) > 1 {
                 continue;
             }
             if best.as_ref().is_none_or(|(n, _)| kt.len() > *n) {
@@ -192,7 +215,7 @@ pub fn ask(conn: &Connection, question: &str, context: Option<&str>) -> rusqlite
     // A fact.
     // A fact whose source line is missing or was misheard is shown as a
     // lead to check, never asserted.
-    if let Some((value, source, verified, why)) = fact_answer(conn, pid.as_deref(), &terms)? {
+    if let Some((value, source, verified, why)) = fact_answer(conn, pid.as_deref(), question, &query_terms(question), &terms)? {
         if verified {
             return Ok(done(value, "fact", vec![source]));
         }

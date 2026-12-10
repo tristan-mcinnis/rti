@@ -1,0 +1,49 @@
+{
+  "about": "Invented calls for the end-to-end test: macOS say speaks each line, Hex transcribes it, rti links and answers. Times are seconds from the start.",
+  "meetings": [
+    {
+      "hex_id": "e2e001", "started": "2027-01-14T10:00:00Z", "title": "Calder kickoff", "language": "en",
+      "attendees": ["nina.hart@calder-foods.example"],
+      "lines": [
+        [0, "mic", "Hi Nina, thanks for joining the granola bar kickoff."],
+        [6, "system", "Thanks. We confirmed four cities for fieldwork: Leeds, Bristol, Glasgow and Cardiff."],
+        [14, "mic", "Great. Is the sample still six hundred respondents?"],
+        [20, "system", "No, we raised it to eight hundred respondents last week."],
+        [27, "mic", "Understood, eight hundred. What is the incentive?"],
+        [32, "system", "Twenty five pounds per respondent."],
+        [38, "mic", "And when is the debrief?"],
+        [42, "system", "The debrief is on the twelfth of March."],
+        [48, "system", "The main worry is that the bars taste too sweet for parents."],
+        [55, "mic", "Noted. Who signs off the questionnaire?"],
+        [60, "system", "Our insights director, Paul Okafor, signs it off."],
+        [66, "mic", "Perfect, I will send the draft on Friday."]
+      ]
+    },
+    {
+      "hex_id": "e2e002", "started": "2027-01-15T11:00:00Z", "title": "豆奶 座谈会", "language": "zh",
+      "attendees": [],
+      "lines": [
+        [0, "system", "大家好，今天我们聊一聊豆奶。"],
+        [6, "system", "我们这次在三个城市做座谈会，上海、成都和杭州。"],
+        [13, "system", "每组八个人。"],
+        [18, "system", "我早上一般喝豆奶，因为不含乳糖。"],
+        [25, "system", "我觉得豆奶太甜了，希望有无糖的。"],
+        [32, "system", "价格的话，我能接受五块钱一瓶。"],
+        [40, "system", "包装太小了，我想要大瓶装。"]
+      ]
+    }
+  ],
+  "links": {"2027-01-14-1000-hex-e2e001": "granola-bar-test", "2027-01-15-1100-hex-e2e002": "soy-milk-groups"},
+  "questions": [
+    {"q": "how many cities in the granola bar test", "expect": ["4"]},
+    {"q": "what is the granola bar sample size", "expect": ["800"]},
+    {"q": "what is the granola incentive", "expect": ["25"]},
+    {"q": "when is the granola debrief", "expect": ["12 March", "twelfth of March"]},
+    {"q": "what is the main worry about the granola bars", "expect": ["sweet"]},
+    {"q": "豆奶座谈会在几个城市？", "expect": ["3", "三个城市"]},
+    {"q": "豆奶每组几个人？", "expect": ["8", "八个人"]},
+    {"q": "how many people per group in the soy milk groups", "expect": ["8"]},
+    {"q": "豆奶价格能接受多少？", "expect": ["5 yuan", "五块"]},
+    {"q": "大家觉得豆奶甜吗？", "expect": ["太甜"]}
+  ]
+}
