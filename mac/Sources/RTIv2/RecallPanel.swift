@@ -95,7 +95,9 @@ final class RecallPanel: NSObject, NSTextFieldDelegate {
                 answer.stringValue = error.localizedDescription
             case let .success(a):
                 show(a, started: started)
-                if a.kind == "passage" { refine(question, turn: turn, started: started) }
+                if a.kind == "passage" {
+                    refine(question, turn: turn, started: started)
+                }
             }
         }
     }
@@ -111,7 +113,9 @@ final class RecallPanel: NSObject, NSTextFieldDelegate {
         answer.stringValue = a.answer
         let elapsed = Int(Date().timeIntervalSince(started) * 1000)
         var parts = ["\(a.kind) · \(elapsed) ms"]
-        if let project = a.project { parts.append(project) }
+        if let project = a.project {
+            parts.append(project)
+        }
         parts += a.sources.prefix(3)
         detail.stringValue = parts.joined(separator: "  ·  ")
     }

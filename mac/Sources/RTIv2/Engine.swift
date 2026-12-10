@@ -24,15 +24,23 @@ enum Engine {
     }
 
     static var root: String {
-        if let saved = UserDefaults.standard.string(forKey: "rtiRoot"), !saved.isEmpty { return saved }
-        if let env = ProcessInfo.processInfo.environment["RTI_ROOT"], !env.isEmpty { return env }
+        if let saved = UserDefaults.standard.string(forKey: "rtiRoot"), !saved.isEmpty {
+            return saved
+        }
+        if let env = ProcessInfo.processInfo.environment["RTI_ROOT"], !env.isEmpty {
+            return env
+        }
         return NSHomeDirectory() + "/RTI"
     }
 
     static func binary() -> String? {
         var candidates: [String] = []
-        if let env = ProcessInfo.processInfo.environment["RTI_BIN"] { candidates.append(env) }
-        if let resources = Bundle.main.resourcePath { candidates.append(resources + "/rti") }
+        if let env = ProcessInfo.processInfo.environment["RTI_BIN"] {
+            candidates.append(env)
+        }
+        if let resources = Bundle.main.resourcePath {
+            candidates.append(resources + "/rti")
+        }
         let executableDir = (CommandLine.arguments[0] as NSString).deletingLastPathComponent
         candidates.append((executableDir as NSString).appendingPathComponent("rti"))
         candidates += [NSHomeDirectory() + "/.local/bin/rti", "/opt/homebrew/bin/rti", "/usr/local/bin/rti"]
@@ -72,7 +80,9 @@ enum Engine {
         let data = out.fileHandleForReading.readDataToEndOfFile()
         group.wait()
         process.waitUntilExit()
-        if process.terminationStatus == 0 { return .success(data) }
+        if process.terminationStatus == 0 {
+            return .success(data)
+        }
         return .failure(Failure.failed(String(decoding: errData, as: UTF8.self)))
     }
 
