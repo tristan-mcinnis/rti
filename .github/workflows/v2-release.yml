@@ -1,0 +1,51 @@
+name: v2-release
+
+# Builds the RTI v2 installers and attaches them to a GitHub Release whose
+# tag starts with rti-v2 (for example rti-v2.0.0-preview.1).
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the installers to
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'rti-v2')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: engine
+        run: cargo build --release --locked
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc /Q "/DBin=$PWD\engine\target\release" packaging\windows\rti.iss
+      - name: Attach
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release upload $env:TAG packaging\windows\Output\RTI-Setup.exe --clobber
+
+  mac:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'rti-v2')
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app and dmg
+        run: scripts/v2-package.sh
+      - name: Attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release upload "$TAG" build/v2/RTI-v2.dmg --clobber
