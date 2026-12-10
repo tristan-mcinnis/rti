@@ -65,13 +65,15 @@ What remains, and why each part exists:
 
 | | macOS | Windows |
 | --- | --- | --- |
-| Engine answer (fact or passage) | under 1 ms (eval p95 0.13 ms) | see the CI summary |
-| `rti sync` | 70 ms, 4.9 MB peak | see the CI summary |
-| App answer, first question (builds the index) | 0.9 s | see the CI summary |
-| App idle | 106 MB RSS, 0% CPU | see the CI summary |
+| Engine answer (fact or passage) | under 1 ms (eval p95 0.13 ms) | 10 ms per `rti ask`, process start included |
+| `rti sync` | 70 ms, 4.9 MB peak | 61 ms |
+| App answer, first question (builds the index) | 0.9 s | under 1 s |
+| App idle | 106 MB RSS, 0% CPU | 17 MB working set, 0.09 s CPU in 30 s |
+| Hex transcription (Cohere Nano, CPU) | | 0.9 s a line, model load included |
 
-The next speed-up is the 106 MB idle footprint of the Mac app, which is
-mostly AppKit and the two windows kept alive. That is fine for now.
+The next speed-up is the Mac app's 106 MB at idle, against 17 MB for the
+Windows app. Most of it is AppKit and the two windows kept alive. That is
+fine for now.
 
 ## 5. Automate (last)
 

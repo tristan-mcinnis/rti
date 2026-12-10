@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
-rti, transcripts, out = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+rti, transcripts, out = str(Path(sys.argv[1]).resolve()), Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 calls = json.loads((here / "calls.json").read_text(encoding="utf-8"))
 out.mkdir(parents=True, exist_ok=True)
 
