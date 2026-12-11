@@ -55,6 +55,37 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  app-screens:
+    # The Windows app's screens, rendered headless on Linux from fixture data
+    # (`rti-app --snap`), so a change to the look shows in the PR.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/app/target
+          key: app-${{ runner.os }}-${{ hashFiles('engine/app/Cargo.lock') }}
+      - name: Linux libraries Rune links
+        run: sudo apt-get update -q && sudo apt-get install -y -q libxkbcommon-dev libwayland-dev mesa-vulkan-drivers
+      - name: Build and render
+        run: |
+          cargo build --locked
+          mkdir -p screens
+          for scene in meetings past new research no-guide ask; do
+            ./target/debug/rti-app --snap screens/$scene.png --scene $scene --scale 2 --theme light
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app-screens
+          path: engine/app/screens/
+          retention-days: 14
+
   mac:
     # The menubar app and the engine on macOS: package, smoke test, measure.
     runs-on: macos-26
@@ -115,12 +146,24 @@ jobs:
       RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/app/target
+          key: app-${{ runner.os }}-${{ hashFiles('engine/app/Cargo.lock') }}
       - name: Tests, build, eval
         working-directory: engine
         run: |
           cargo test --locked
           cargo build --release --locked
           ./target/release/rti.exe --root eval/corpus eval
+      - name: Build the app (Rune, Hex's UI toolkit)
+        working-directory: engine/app
+        run: |
+          cargo build --release --locked
+          Copy-Item target/release/rti-app.exe ../target/release/rti-app.exe
       - name: Build the installer
         shell: pwsh
         run: |

@@ -6,10 +6,12 @@ mod fm;
 mod import;
 mod index;
 mod link;
+mod links;
 mod llm;
 mod load;
 mod paths;
 mod research;
+mod status;
 mod text;
 mod upgrade;
 
@@ -25,7 +27,10 @@ const USAGE: &str = "rti [--root DIR] <command>
   ask QUESTION [--project ID] [--json] [--llm]   --llm: one model sentence for passage answers
   extract MEETING [--dry-run]     model pulls cited facts from a meeting into its project's facts.md
   upgrade MEETING                 re-transcribe the meeting's audio with Soniox (keeps transcript.live.md)
-  live [--guide FILE] [--json]    research progress of the Hex meeting recording now
+  live [--guide FILE] [--project ID] [--json]   research progress of the Hex meeting recording now
+  status --json [--project ID]    everything the app shows: the live meeting, projects, meetings
+  show MEETING --json             one meeting's transcript
+  link HEX_MEETING_ID PROJECT     link a Hex meeting to a project (live or imported)
   guide MEETING [--at mm:ss] [--json]   research progress against the meeting's guide
   eval [--cases FILE] [--baseline FILE] [--write-baseline] [-v]
 
@@ -82,8 +87,9 @@ fn run() -> Result<(), String> {
             let r = import::sync(&layout.meetings_dir, &layout.hex_dirs, &layout.rti_session_dirs, dry);
             for s in &r.skipped {
                 eprintln!("skipped {s}");
+                paths::log(&format!("sync skipped {s}"));
             }
-            println!("{} created, {} updated, {} unchanged, {} skipped{}", r.created, r.updated, r.unchanged, r.skipped.len(), if dry { " (dry run)" } else { "" });
+            println!("{}{}", sync_line(&r), if dry { " (dry run)" } else { "" });
             if !dry {
                 let (rec, _) = index::reindex(&layout)?;
                 println!("{} meetings indexed -> {}", rec.meetings.len(), layout.db.display());
@@ -191,27 +197,34 @@ fn run() -> Result<(), String> {
         "live" => {
             let json = args.flag("--json");
             let guide_arg = args.option("--guide");
-            let imported = import::read_hex_live(&layout.hex_dirs)?;
+            let project = args.option("--project");
             let rec = load::load(&layout);
-            let meeting = load::Meeting {
-                id: imported.id.clone(),
-                title: imported.title.clone(),
-                kind: "research".into(),
-                started: imported.started.clone(),
-                duration_min: None,
-                attendees: imported.attendees.clone(),
-                explicit_project: None,
-                speakers: Vec::new(),
-                guide: guide_arg,
-                folder: layout.meetings_dir.clone(),
-                utterances: imported.lines.iter().map(|(ms, l, t)| load::Utterance { start_ms: *ms, label: l.clone(), text: t.clone(), confidence: None }).collect(),
-            };
-            let p = progress_for(&rec, &meeting, None)?;
+            let (meeting, _, project, _) = status::live_meeting(&layout, &rec, project, guide_arg).ok_or("no Hex meeting is recording")?;
+            let p = status::progress(&rec, &meeting, project.as_deref(), None).ok_or_else(|| no_guide(&meeting))?;
             if json {
                 println!("{}", serde_json::to_string(&p).map_err(|e| e.to_string())?);
             } else {
                 print!("{}", research::render(&p));
             }
+        }
+        "status" => {
+            let project = args.option("--project");
+            args.flag("--json");
+            println!("{}", status::status(&layout, project));
+        }
+        "show" => {
+            args.flag("--json");
+            let id = args.rest.first().cloned().ok_or(USAGE)?;
+            println!("{}", status::show(&layout, &id)?);
+        }
+        "link" => {
+            let (Some(source), Some(project)) = (args.rest.first().cloned(), args.rest.get(1).cloned()) else { return Err(USAGE.into()) };
+            let rec = load::load(&layout);
+            if !rec.projects.iter().any(|p| p.id == project) {
+                return Err(format!("no project {project}"));
+            }
+            links::set(&layout.meetings_dir, &source, &project)?;
+            println!("{source} -> {project}");
         }
         "guide" => {
             let at = args.option("--at").and_then(|t| text::parse_clock(&t));
@@ -288,17 +301,26 @@ pub fn guide_progress(layout: &load::Layout, meeting_id: &str, at: Option<i64>) 
     progress_for(&rec, m, at)
 }
 
-/// The meeting's guide: front matter `guide:` (absolute, or relative to the
-/// linked project's folder or the meeting's), else the project's guide.md.
+/// The meeting's guide, or why there is none, in words the app can show.
 fn progress_for(rec: &load::Record, m: &load::Meeting, at: Option<i64>) -> Result<research::Progress, String> {
     let links = link::link_meeting(rec, m);
-    let project_dir = links.project.and_then(|p| rec.projects.iter().find(|x| x.id == p).map(|x| x.folder.clone()));
-    let g = m.guide.clone().unwrap_or_else(|| "guide.md".into());
-    let path = [Some(std::path::PathBuf::from(&g)), project_dir.map(|d| d.join(&g)), Some(m.folder.join(&g))]
-        .into_iter().flatten().find(|p| p.is_file())
-        .ok_or(format!("no guide for {}: link it to a project with a guide.md, or pass --guide", m.id))?;
-    let guide = research::parse_guide(&paths::read_text(&path).map_err(|e| e.to_string())?);
-    Ok(research::progress(&guide, &m.utterances, at))
+    status::progress(rec, m, links.project.as_deref(), at).ok_or_else(|| no_guide(m))
+}
+
+fn no_guide(m: &load::Meeting) -> String {
+    format!("No discussion guide for \"{}\". Link it to a project that has a guide.md (rti link), or pass --guide FILE.", m.title)
+}
+
+/// `rti sync`'s one line, as the tray shows it.
+fn sync_line(r: &import::SyncReport) -> String {
+    let mut parts = vec![format!("{} created", r.created), format!("{} updated", r.updated), format!("{} unchanged", r.unchanged)];
+    if r.recording > 0 {
+        parts.push(format!("{} still recording (imports when Hex finishes it)", r.recording));
+    }
+    if !r.skipped.is_empty() {
+        parts.push(format!("{} skipped (see the log)", r.skipped.len()));
+    }
+    parts.join(", ")
 }
 
 fn main() -> ExitCode {
