@@ -31,7 +31,8 @@ final class MeetingProcessorConfigTests: XCTestCase {
 
         XCTAssertEqual(Array(arguments.prefix(2)), ["--permission-mode", "acceptEdits"])
         XCTAssertTrue(arguments.contains("--allowedTools"))
-        XCTAssertTrue(arguments.contains("Bash(/Users/test/.local/bin/openboard add *)"))
+        XCTAssertTrue(arguments.contains("Bash(/Users/test/.local/bin/openboard search *)"))
+        XCTAssertFalse(arguments.contains("Bash(/Users/test/.local/bin/openboard add *)"))
         XCTAssertFalse(arguments.contains { $0.hasPrefix("Bash(git ") })
         // The run writes no file in the memory repo any more, so it gets no
         // write access there.
@@ -87,10 +88,8 @@ final class MeetingProcessorConfigTests: XCTestCase {
                 "Bash(mkdir -p /Users/test/Documents/Work/*)", "Bash(ls *)",
                 "Bash(/Users/test/.local/bin/openboard projects)",
                 "Bash(/Users/test/.local/bin/openboard search *)",
-                "Bash(/Users/test/.local/bin/openboard add *)",
                 "Bash(~/.local/bin/openboard projects)",
                 "Bash(~/.local/bin/openboard search *)",
-                "Bash(~/.local/bin/openboard add *)",
             ]
         )
         XCTAssertFalse(tools.contains { $0.contains("python3") || $0.hasPrefix("Bash(cp") || $0.hasPrefix("Bash(cat") })
@@ -113,7 +112,8 @@ final class MeetingProcessorConfigTests: XCTestCase {
             }
         }
         XCTAssertFalse(prompt.components(separatedBy: "\n").contains { $0.hasPrefix("git ") })
-        XCTAssertTrue(prompt.contains("/Users/test/.local/bin/openboard add "))
+        XCTAssertFalse(prompt.contains("/Users/test/.local/bin/openboard add "))
+        XCTAssertTrue(prompt.contains("[card?]"))
     }
 
     /// 2026-11-30: permission rules match the typed command, and two runs
@@ -127,25 +127,23 @@ final class MeetingProcessorConfigTests: XCTestCase {
         let board = "/Users/test/.local/bin/openboard"
         let commandLines = prompt.components(separatedBy: "\n").filter { $0.hasPrefix(board + " ") }
 
-        XCTAssertEqual(commandLines.count, 3)
+        XCTAssertEqual(commandLines.count, 2)
         XCTAssertTrue(prompt.contains("/t/x-transcript.txt"))
         XCTAssertFalse(prompt.contains("{openboard}") || prompt.contains("{transcript}"))
         for line in commandLines {
             XCTAssertTrue(Self.isAllowed(line, by: tools), "not allowed: \(line)")
         }
-        XCTAssertTrue(commandLines.contains { $0.hasPrefix(board + " add ") && $0.contains("--status todo") })
+        XCTAssertFalse(commandLines.contains { $0.hasPrefix(board + " add ") })
         for typed in [
-            "\(board) add STACK 'Send the revised plan' --notes '/n/20261209-status-x.md' --status todo --label tristan",
-            "\(board) add IC 'Book the room' --notes '/n/a.md' --status todo --label agent --due 2026-12-15",
             "\(board) search 'revised plan'",
-            "~/.local/bin/openboard add STACK 'Send the revised plan' --notes '/n/a.md' --status todo --label tristan",
+            "~/.local/bin/openboard search 'revised plan'",
         ] {
             XCTAssertTrue(Self.isAllowed(typed, by: tools), "not allowed: \(typed)")
         }
     }
 
-    /// The run is fed third-party speech: it may add a card, never change,
-    /// close or remove one, never make a board, and never reach the command
+    /// The run is fed third-party speech: it may not add a card (cards are
+    /// suggested, never created unasked), change, close or remove one, never make a board, and never reach the command
     /// by a path the allow list does not spell.
     func testRunCannotChangeOrRemoveCards() {
         let tools = MeetingProcessorConfig.allowedTools(home: URL(fileURLWithPath: "/Users/test"))
@@ -163,6 +161,8 @@ final class MeetingProcessorConfigTests: XCTestCase {
             "\(board) mcp",
             "openboard add STACK 'x'",
             "/tmp/openboard add STACK 'x'",
+            "\(board) add STACK 'Send the revised plan' --notes '/n/a.md' --status todo --label tristan",
+            "~/.local/bin/openboard add STACK 'x'",
         ] {
             XCTAssertFalse(Self.isAllowed(typed, by: tools), "allowed: \(typed)")
         }
@@ -189,7 +189,6 @@ final class MeetingProcessorConfigTests: XCTestCase {
             XCTAssertTrue(Self.isDenied(typed, by: denies), "not denied: \(typed)")
         }
         for typed in [
-            "\(board) add STACK 'Send the revised plan' --notes '/n/a.md' --status todo --label tristan",
             "\(board) search 'revised plan'",
             "\(board) projects",
         ] {

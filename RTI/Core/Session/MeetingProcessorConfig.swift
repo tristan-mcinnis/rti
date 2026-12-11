@@ -21,14 +21,15 @@ public enum MeetingProcessorConfig {
         [home.appendingPathComponent(".local/bin/openboard").path, "~/.local/bin/openboard"]
     }
 
-    /// What the run may do on the board: list the boards, search, add a card.
-    /// It is fed third-party speech, so it never edits, moves, closes,
-    /// archives or deletes a card and never makes a board or a label.
-    public static let openboardCommands = ["projects", "search *", "add *"]
+    /// What the run may do on the board: list the boards and search. It is
+    /// fed third-party speech, and Tristan's rule is that cards are suggested,
+    /// never created unasked (2026-12-11), so it adds, edits, moves, closes,
+    /// archives or deletes no card and makes no board or label.
+    public static let openboardCommands = ["projects", "search *"]
 
     /// What the `/meeting` skill needs and nothing more: read tools, mkdir
     /// under the work tree and ls, and the three OpenBoard commands that put
-    /// a meeting's actions on the board. No git, no scripts, no cat or cp, no
+    /// a meeting's actions next to the board's existing cards. No git, no scripts, no cat or cp, no
     /// bare Write or Edit: file writes come from `acceptEdits`, which covers
     /// the working directory and `--add-dir` only.
     public static func allowedTools(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String] {
@@ -69,11 +70,10 @@ public enum MeetingProcessorConfig {
 
         This run is unattended: follow the skill's "Unattended runs" rules.
 
-        For step 6, this run adds the OpenBoard cards itself. Type each command on one line, starting exactly as written. No other openboard command and no git command is allowed in this run:
+        For step 6, this run adds no OpenBoard card: cards are suggested, never created unasked. End each action line [card?]. To find a card that already exists, type each command on one line, starting exactly as written. No other openboard command and no git command is allowed in this run:
         {openboard} projects
         {openboard} search '<words>'
-        {openboard} add KEY '<task>' --notes '<note path>' --status todo --label LABEL
-        Run projects once for the real board keys and labels. Search before each add: when a card for the same task is already there, add nothing and leave that card as it is. Put --due YYYY-MM-DD at the end only when a date was said. The title is a short task summary with no quoted speech, quote marks, apostrophes, $ or backticks. The notes hold only the note's path. If a command fails, go on: the note's Actions keep the task.
+        When search finds the card for the same task, end that action line with the card's key instead of [card?], and leave the card as it is.
         """
     }
 
